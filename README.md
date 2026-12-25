@@ -2,7 +2,7 @@
 
 [Run in a private Codespace](https://codespaces.new/alien-servant/data-container)
 
-The Docker service runs the native RuView sensing server with synthetic input, the AMSAT packet simulator and a cached SatNOGS catalog. Run `docker compose up --build` on Linux x86-64 and open http://127.0.0.1:8787. Keep any forwarded port private. Use Stop both to close the current terminal and stop the native process. Other browser tabs are independent. Shut down the entire container with `docker compose down`. The separate Pages demo runs entirely in your browser.
+The Docker service runs the native RuView sensing server with synthetic input, the AMSAT packet simulator and a cached SatNOGS catalog. Run `docker compose up --build` on Linux x86-64 and open http://127.0.0.1:8787. Keep any forwarded port private. Use Stop both to close the current terminal and stop the native process. Other browser tabs are independent. Shut down the entire container with `docker compose down`. The dashboard is available on loopback. Outbound networking is available to the container.
 
 ## Privacy boundary
 
