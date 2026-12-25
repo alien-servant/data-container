@@ -1,0 +1,18 @@
+name: Orbit container
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - run: |
+          curl --retry 10 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8787/sample | grep levels
+          curl -fsS http://127.0.0.1:8787/amsat.html | grep 'AMSAT Packet Terminal ready'
+          curl -fsS -X POST -H 'X-Orbit: control' http://127.0.0.1:8787/stop
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/sample)" = 503
+      - if: always()
+        run: docker compose logs && docker compose down
