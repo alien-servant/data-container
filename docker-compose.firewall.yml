@@ -1,0 +1,14 @@
+# Firewall ON for the full desktop OS.
+# Start: docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal
+# Effect: desktop + terminal move to an internal network (no internet in or out).
+# Ports stay localhost-only (127.0.0.1) from docker-compose.yml.
+# Browser inside the desktop then has no internet — that is the firewall working.
+# Turn off: start without this file.
+services:
+  desktop:
+    networks: [os-internal]
+  terminal:
+    networks: [os-internal]
+networks:
+  os-internal:
+    internal: true

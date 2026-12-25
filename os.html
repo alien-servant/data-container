@@ -70,6 +70,29 @@ label{display:block;margin:10px 0 5px;color:#c6d0f2}input[type=file],select{widt
 <p class="small">Plain limit: this browser loader is 32-bit and capped by your device RAM, so 64-bit Android/big Windows boot in the container QEMU service instead (FULL-OS.md). Everything 32-bit that fits your RAM boots here.</p>
 <p id="status">Ready.</p></section>
 
+<section class="card"><h2>Full desktop OS — display, browser, terminal, firewall</h2>
+<p class="small">Full built Ubuntu XFCE desktop in the container: display, Firefox browser, terminal and files inside it, plus a separate web terminal. Start it on your computer first: <b>docker compose up desktop terminal</b> — then press the buttons. Everything is localhost-only (127.0.0.1), never open to the internet.</p>
+<div class="row">
+<button id="deskopen">🖥 Desktop display</button>
+<button id="termopen">⌨ Terminal</button>
+<button id="qemuopen">Full OS display (QEMU)</button>
+</div>
+<div id="deskframe" style="margin-top:10px"></div>
+<label>Browser — type a site, open it here or in a new tab (the desktop above has its own Firefox too)</label>
+<input id="burl" type="url" placeholder="https://example.com" style="width:100%;padding:12px;border-radius:12px;background:#0e1530;color:#fff;border:1px solid #344273">
+<p class="row"><button id="bgo">Open in frame below</button><button id="btab">Open in new tab</button></p>
+<div id="bframe"></div>
+<h3>🔥 Firewall controls</h3>
+<label><input type="checkbox" id="fwblocknet"> Block internet for desktop + terminal (internal network — browser inside desktop then has no internet)</label>
+<label><input type="checkbox" id="fwlocal" checked> Localhost only — desktop/terminal/full-OS ports answer only on this computer (127.0.0.1)</label>
+<label><input type="checkbox" id="fwreadonly"> Terminal read-only (watch only, no typing into the shell)</label>
+<label>Allow only these ports in (comma list)</label>
+<input id="fwports" value="3002,7681,8006,8080,8081,8082" style="width:100%;padding:12px;border-radius:12px;background:#0e1530;color:#fff;border:1px solid #344273">
+<p class="row"><button id="fwgen">Make firewall rules</button><button id="fwcopy">Copy rules</button></p>
+<pre id="fwout" class="small" style="white-space:pre-wrap;background:#0e1530;border-radius:12px;padding:12px"></pre>
+<p class="small">Plain truth: this web page cannot change your computer's firewall by itself. The buttons make the exact rules; the container enforces them when you start it with the firewall file: <b>docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal</b>. Localhost-only is already on in docker-compose.yml. Never publish the desktop/terminal ports to the internet — the desktop has passwordless sudo inside.</p>
+</section>
+
 <section class="card"><h2>2. Screen</h2><div id="screen_wrap"><div id="screen_container"><div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas></div></div>
 <p class="small">Tap screen for keyboard/mouse where the OS supports it.</p></section>
 
@@ -931,4 +954,39 @@ $("run").onclick=async()=>{
 $("stop").onclick=()=>{stopEmu();setStatus("Power off.");};
 $("restart").onclick=()=>{if(lastConfig)boot(lastConfig.drive,lastConfig.buffer,lastConfig.label);else setStatus("Nothing to restart yet.");};
 $("full").onclick=()=>{tg();const el=$("screen_wrap");if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});};
+</script><script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+function frame(el,url,h){el.innerHTML='<iframe src="'+url+'" style="width:100%;height:'+h+'px;border:1px solid #344273;border-radius:12px;background:#000" allow="clipboard-read; clipboard-write; fullscreen"></iframe><p class="small">Blank? The container is not running yet, or your browser blocked the local frame. Start it (docker compose up desktop terminal), or <a href="'+url+'" target="_blank" rel="noopener" style="color:#9fc1ff">open '+url+' in a new tab</a>.</p>';}
+$("deskopen").onclick=function(){frame($("deskframe"),"http://127.0.0.1:3002/",560);};
+$("termopen").onclick=function(){frame($("deskframe"),"http://127.0.0.1:7681/",420);};
+$("qemuopen").onclick=function(){frame($("deskframe"),"http://127.0.0.1:8006/",560);};
+function burl(){var u=$("burl").value.trim();if(!u)return "";if(!/^https?:\/\//i.test(u))u="https://"+u;return u;}
+$("bgo").onclick=function(){var u=burl();if(!u)return;frame($("bframe"),u,520);};
+$("btab").onclick=function(){var u=burl();if(u)window.open(u,"_blank","noopener");};
+$("fwgen").onclick=function(){
+ var ports=$("fwports").value.split(",").map(function(x){return x.trim()}).filter(Boolean);
+ var out=[];
+ out.push("# Firewall rules made on os.html — save as docker-compose.firewall.yml next to docker-compose.yml");
+ out.push("services:");
+ out.push("  desktop:");
+ if($("fwblocknet").checked){out.push("    networks: [os-internal]   # BLOCK INTERNET: internal network, no way out");}
+ if($("fwlocal").checked){out.push('    ports: ["127.0.0.1:3002:3000", "127.0.0.1:3003:3001"]   # localhost only');}
+ out.push("  terminal:");
+ if($("fwblocknet").checked){out.push("    networks: [os-internal]");}
+ if($("fwlocal").checked){out.push('    ports: ["127.0.0.1:7681:7681"]   # localhost only');}
+ if($("fwreadonly").checked){out.push('    command: ["ttyd", "-O", "-p", "7681", "bash"]   # read-only terminal, no -W');}
+ if($("fwblocknet").checked){out.push("networks:");out.push("  os-internal:");out.push("    internal: true   # firewall: no internet in or out");}
+ out.push("");
+ out.push("# Start with firewall ON:");
+ out.push("# docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal");
+ out.push("");
+ out.push("# Host firewall (Linux nftables) — allow only these ports in, drop the rest:");
+ ports.forEach(function(pt){out.push("sudo nft add rule inet filter input tcp dport "+pt+" ip saddr 127.0.0.1 accept");});
+ out.push("sudo nft add rule inet filter input tcp dport { "+ports.join(", ")+" } drop");
+ $("fwout").textContent=out.join("\n");
+};
+$("fwcopy").onclick=function(){if(!$("fwout").textContent)$("fwgen").onclick();if(navigator.clipboard)navigator.clipboard.writeText($("fwout").textContent);};
+$("fwgen").onclick();
+})();
 </script></body></html>

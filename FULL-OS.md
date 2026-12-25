@@ -44,3 +44,25 @@ HF model as the OS brain: Qwen2.5-7B-Instruct is installed as Colet OS v3's
 kernel/agent (colet-agent service). If a Hugging Face token is needed, set it
 inside the host/container only: `HF_TOKEN=<token> docker compose up colet-agent`
 or type `hf-token <paste>` inside Colet OS itself. Never paste it in chat.
+
+## Full desktop OS — display, browser, terminal, firewall
+Ubuntu XFCE desktop in the container (display + Firefox browser + terminal + files),
+plus a separate web terminal:
+
+    docker compose up desktop terminal
+    # desktop display: http://127.0.0.1:3002   terminal: http://127.0.0.1:7681
+
+Or press the Desktop / Terminal buttons on os.html — they frame those local
+addresses. Localhost-only: ports bind 127.0.0.1, never publish them to the
+internet (the desktop has passwordless sudo inside).
+
+Firewall ON (block internet for desktop + terminal, internal network):
+
+    docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal
+
+The firewall controls on os.html generate these rules (block internet,
+localhost-only, read-only terminal, allowed ports + host nftables lines).
+Plain limit: a web page cannot change the host firewall by itself — the
+container/compose file enforces it when started that way. With internet
+blocked, the browser inside the desktop has no internet either; that is the
+firewall doing its job. Turn it off by starting without the firewall file.

@@ -74,8 +74,42 @@ services:
       # HF token stays inside the container/host env only — never in chat or code.
       HF_TOKEN: "${HF_TOKEN:-}"
     networks: [container-net]
+  # Full desktop OS: Ubuntu XFCE display + Firefox browser + terminal + files.
+  #   docker compose up desktop terminal  ->  http://127.0.0.1:3002
+  # Localhost-only on purpose: passwordless sudo inside, never publish to internet.
+  desktop:
+    image: lscr.io/linuxserver/webtop:ubuntu-xfce
+    ports:
+      - "127.0.0.1:3002:3000"
+      - "127.0.0.1:3003:3001"
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=America/Chicago
+      - TITLE=Colet Desktop OS
+    volumes:
+      - desktop-config:/config
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    networks: [container-net]
+  # Web terminal (bash inside the container, not the host).
+  #   http://127.0.0.1:7681   localhost-only, never publish to internet.
+  # Read-only mode: drop the -W (firewall controls on os.html generate this).
+  terminal:
+    image: tsl0922/ttyd:latest
+    ports:
+      - "127.0.0.1:7681:7681"
+    command: ["ttyd", "-W", "-O", "-p", "7681", "bash"]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    networks: [container-net]
 networks:
   container-net:
     internal: false
 volumes:
   colet-models:
+  desktop-config:
