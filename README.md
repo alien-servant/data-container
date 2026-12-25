@@ -1,8 +1,8 @@
 # RuView Orbit
 
-[Open the browser demo](https://alien-servant.github.io/ruview-vision/orbit/) · [Run in a private Codespace](https://codespaces.new/alien-servant/data-container)
+[Run in a private Codespace](https://codespaces.new/alien-servant/data-container)
 
-The Docker service runs the native RuView sensing server with synthetic input, the AMSAT packet simulator and a cached SatNOGS catalog. Run `docker compose up --build` on Linux x86-64 and open http://127.0.0.1:8787. Keep any forwarded port private. Stop with `docker compose down`. The separate Pages demo runs entirely in your browser.
+The Docker service runs the native RuView sensing server with synthetic input, the AMSAT packet simulator and a cached SatNOGS catalog. Run `docker compose up --build` on Linux x86-64 and open http://127.0.0.1:8787. Keep any forwarded port private. Use Stop both to close the current terminal and stop the native process. Other browser tabs are independent. Shut down the entire container with `docker compose down`. The separate Pages demo runs entirely in your browser.
 
 ## Privacy boundary
 
@@ -11,3 +11,4 @@ Use test data only. No radio or sensor port is exposed. The packet simulator kee
 ## Sources
 
 [RuView](https://github.com/ruvnet/RuView) under MIT, [AMSAT Packet Terminal](https://github.com/alien-servant/amsat-packet-terminal), filtered [SatNOGS](https://db.satnogs.org/) catalog by SatNOGS contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Frequencies are reference values. Simulation sends nothing over radio.
+

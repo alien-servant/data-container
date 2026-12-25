@@ -1,0 +1,8 @@
+{
+ "name":"Orbit",
+ "image":"mcr.microsoft.com/devcontainers/base:ubuntu",
+ "features":{"ghcr.io/devcontainers/features/docker-in-docker:2":{}},
+ "postStartCommand":"docker compose up --build -d",
+ "forwardPorts":[8787],
+ "portsAttributes":{"8787":{"label":"Orbit","onAutoForward":"openBrowser"}}
+}
