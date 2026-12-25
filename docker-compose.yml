@@ -1,10 +1,9 @@
-# Data Container + RuView + real God's Eye View (bilawalsidhu/gods-eye-view)
-# God's Eye: http://127.0.0.1:4173  (real TLE/CelesTrak, does not talk to satellites)
-# Run all: docker compose up --build
-# Run: docker compose -f docker-compose.yml up
-# Container page: http://127.0.0.1:8080/sealed.html
-# RuView: http://127.0.0.1:3000  (simulated without ESP32-S3 CSI board)
-# Real sensing: ESP32-S3 on your own WiFi only.
+# Data Container + REAL RuView (ruvnet/RuView)
+# Run: export RUVIEW_API_TOKEN=$(openssl rand -hex 32); docker compose up
+# Sealed container: http://127.0.0.1:8080/sealed.html
+# Real RuView: http://127.0.0.1:3000  (UI)  ws 3001  ESP32 UDP 5005
+# No ESP32-S3 = simulated demo. Real sensing: ESP32-S3 CSI, own WiFi only,
+# set CSI_SOURCE=esp32 and RUVIEW_UDP_ALLOW=<node-ip-or-cidr>
 services:
   data-container:
     image: nginx:alpine
@@ -13,32 +12,20 @@ services:
     volumes:
       - ./sealed.html:/usr/share/nginx/html/sealed.html:ro
       - ./sealed.html:/usr/share/nginx/html/index.html:ro
-      - ./gods-eye.html:/usr/share/nginx/html/gods-eye.html:ro
+      - ./ruview.html:/usr/share/nginx/html/ruview.html:ro
     read_only: true
     networks: [container-net]
   ruview:
     image: ruvnet/wifi-densepose:latest
     ports:
       - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
+      - "5005:5005/udp"
     environment:
-      - RUVIEW_API_TOKEN=${RUVIEW_API_TOKEN:-}
-    networks: [container-net]
-  gods-eye:
-    build:
-      context: https://github.com/bilawalsidhu/gods-eye-view.git
-    ports:
-      - "127.0.0.1:4173:4173"
-    environment:
-      - HOST=0.0.0.0
-      - PORT=4173
-    volumes:
-      - gev-cache:/app/.gev-cache
-      - gev-logs:/app/.gev-logs
+      - RUVIEW_API_TOKEN=${RUVIEW_API_TOKEN:?set RUVIEW_API_TOKEN first}
+      - CSI_SOURCE=${CSI_SOURCE:-auto}
+      - RUVIEW_UDP_ALLOW=${RUVIEW_UDP_ALLOW:-}
     networks: [container-net]
 networks:
   container-net:
     internal: false
-
-volumes:
-  gev-cache:
-  gev-logs:
