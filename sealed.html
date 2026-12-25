@@ -58,4 +58,4 @@ $('open').onclick=async()=>{try{
  for(const file of data.files){const li=document.createElement('li');const a=document.createElement('a');a.textContent='⬇ '+file.name;a.href=URL.createObjectURL(new Blob([unb64(file.data)],{type:file.type||'application/octet-stream'}));a.download=file.name;li.appendChild(a);$('out').appendChild(li)}
  $('openStatus').textContent='✅ Opened inside this device only.';
 }catch(e){$('openStatus').textContent='❌ Wrong password or bad file.'}};
-</script></body></html>
+</script><p style="text-align:center"><a href="os.html" style="color:#6fc3ff;font-size:20px">💻 Run OS inside container (5 OS booter)</a></p></body></html>

@@ -13,6 +13,7 @@ services:
       - ./sealed.html:/usr/share/nginx/html/sealed.html:ro
       - ./sealed.html:/usr/share/nginx/html/index.html:ro
       - ./ruview.html:/usr/share/nginx/html/ruview.html:ro
+      - ./os.html:/usr/share/nginx/html/os.html:ro
     read_only: true
     networks: [container-net]
   ruview:
@@ -25,6 +26,15 @@ services:
       - RUVIEW_API_TOKEN=${RUVIEW_API_TOKEN:?set RUVIEW_API_TOKEN first}
       - CSI_SOURCE=${CSI_SOURCE:-auto}
       - RUVIEW_UDP_ALLOW=${RUVIEW_UDP_ALLOW:-}
+    networks: [container-net]
+  os:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - ./os.html:/usr/share/nginx/html/index.html:ro
+      - ./os.html:/usr/share/nginx/html/os.html:ro
+    read_only: true
     networks: [container-net]
 networks:
   container-net:
