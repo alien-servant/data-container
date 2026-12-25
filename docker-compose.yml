@@ -1,0 +1,25 @@
+# Data Container + RuView
+# Run: docker compose -f docker-compose.yml up
+# Container page: http://127.0.0.1:8080/sealed.html
+# RuView: http://127.0.0.1:3000  (simulated without ESP32-S3 CSI board)
+# Real sensing: ESP32-S3 on your own WiFi only.
+services:
+  data-container:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./sealed.html:/usr/share/nginx/html/sealed.html:ro
+      - ./sealed.html:/usr/share/nginx/html/index.html:ro
+    read_only: true
+    networks: [container-net]
+  ruview:
+    image: ruvnet/wifi-densepose:latest
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - RUVIEW_API_TOKEN=${RUVIEW_API_TOKEN:-}
+    networks: [container-net]
+networks:
+  container-net:
+    internal: false
