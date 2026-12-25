@@ -1,7 +1,20 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>OS in Container — OS Device Booter</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://telegram.org/js/telegram-web-app.js">document.querySelectorAll("[data-full]").forEach(b=>b.onclick=()=>{
+ if(b.dataset.full==="android"){$("streamurl").value="https://downloads.sourceforge.net/project/android-x86/Release%209.0/android-x86_64-9.0-r2.iso";setStatus("Android-x86 9.0-r2, 921 MB, 64-bit. Full run: docker compose up full-os then http://127.0.0.1:8006 (FULL-OS.md). Stream link filled in below — streaming it into this 32-bit tab will not boot Android; QEMU in the container will.");}
+ else{$("streamurl").value="https://www.debian.org/distrib/netinst";setStatus("Linux full = Debian 64-bit. Full run: FULL_OS_ISO=<debian-iso-link> docker compose up full-os then http://127.0.0.1:8006 (FULL-OS.md). For Linux right in this tab, press Buildroot Linux or Colet OS v3 above.");}
+});
+$("streamrun").onclick=async()=>{
+ const url=$("streamurl").value.trim();if(!url){setStatus("Paste an ISO link first.");return;}
+ try{setStatus("Streaming …");const r=await fetch(url);if(!r.ok)throw new Error("HTTP "+r.status);
+  const total=+r.headers.get("content-length")||0,reader=r.body.getReader(),parts=[];let got=0;
+  for(;;){const{done,value}=await reader.read();if(done)break;parts.push(value);got+=value.length;setStatus("Streaming "+Math.round(got/1048576)+" MB"+(total?" / "+Math.round(total/1048576)+" MB ("+Math.round(got/total*100)+"%)":"")+" …");}
+  const buf=new Uint8Array(got);let pos=0;for(const part of parts){buf.set(part,pos);pos+=part.length;}
+  boot("cdrom",buf.buffer,url.split("/").pop()||"streamed OS");
+ }catch(e){setStatus("Stream failed: "+e.message+" — that site may block browser streaming (CORS). Download the ISO and upload it above instead, any size.");}
+};
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1020;color:#eef2ff}
 header{padding:14px 16px 8px}h1{margin:0;font-size:26px}.sub{color:#aeb9d8;margin-top:4px;line-height:1.4}
@@ -27,7 +40,7 @@ label{display:block;margin:10px 0 5px;color:#c6d0f2}input[type=file],select{widt
 <p id="gate_msg" class="small"></p>
 </div></div>
 
-<header><h1>OS Device</h1><div class="sub">Upload a small PC OS and run it here. Telegram-ready.</div></header>
+<header><h1>OS Device</h1><div class="sub">Full OS in the container — runs in your browser. Pick one, or upload any-size ISO.</div></header>
 <main id="app" aria-hidden="true">
 <section class="card"><h2>Press one — 5 OS choices</h2>
 <div class="row">
@@ -37,13 +50,24 @@ label{display:block;margin:10px 0 5px;color:#c6d0f2}input[type=file],select{widt
 <button data-os="linux">4. Buildroot Linux</button>
 <button data-os="openbsd">5. OpenBSD</button>
 </div><p class="small">Press one and it boots here. Linux/OpenBSD take longer. OpenBSD may need boot commands shown by its prompt.</p></section>
-<section class="card"><h2>Or pick your own OS file</h2>
+<section class="card"><h2>Full OS — in the container</h2>
+<div class="row">
+<button data-os="colet">Colet OS v3 + 6GB Qwen agent (massive, boots here)</button>
+<button data-full="android">Android-x86 9.0 (921 MB)</button>
+<button data-full="linuxfull">Linux full (Debian)</button>
+</div>
+<p class="small">Colet OS v3 loads in chunks and boots right here in the browser; its 6GB Qwen2.5-7B agent runs beside it in the container (docker compose up colet-agent, big memory 12GB, http://127.0.0.1:8082) — the 6GB model itself needs host RAM, a browser tab cannot hold it. Android-x86 and full Debian are 64-bit / big: the container QEMU service runs them full-size (see FULL-OS.md in the repo, <b>docker compose up full-os</b>, then open http://127.0.0.1:8006). Plain limit: a browser tab only has your device RAM — no container trick gives a tab more RAM than the phone/computer has. Upload/stream below accepts any file size and reads it in chunks, but booting still needs enough RAM for that OS.</p>
+<label>Stream an ISO from a link (chunked, with progress)</label>
+<input id="streamurl" type="url" placeholder="https://…/os.iso" style="width:100%;padding:12px;border-radius:12px;background:#0e1530;color:#fff;border:1px solid #344273">
+<p><button id="streamrun" style="width:100%">▶ Stream + boot that ISO</button></p>
+</section>
+<section class="card"><h2>Or pick your own OS file — any size</h2>
 <input id="file" type="file" accept=".iso,.img,.bin,.ima,.vfd">
 <label>Drive type</label><select id="drive"><option value="auto">Auto (.iso = CD, .img/.bin = hard disk)</option><option value="cdrom">CD-ROM</option><option value="hda">Hard disk</option><option value="fda">Floppy</option></select>
-<label>Memory</label><select id="mem"><option value="64">64 MB</option><option value="128" selected>128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option></select>
+<label>Memory (up to browser max — pick under your device RAM)</label><select id="mem"><option value="64">64 MB</option><option value="128">128 MB</option><option value="256" selected>256 MB</option><option value="512">512 MB</option><option value="1024">1 GB</option><option value="1536">1.5 GB</option><option value="2048">2 GB (browser max)</option></select>
 <p><button class="green" id="run">▶ Run uploaded OS</button></p>
 <div class="row"><button id="test">Run test OS first</button><button id="stop">Power off</button><button id="restart">Restart</button><button id="full">Fullscreen</button></div>
-<p class="small">Plain limit: small Linux, DOS, FreeDOS-type PC systems can run. Android, phone apps, ARM OSes, and big modern Windows will not run in this browser loader. Not any/all OS.</p>
+<p class="small">Plain limit: this browser loader is 32-bit and capped by your device RAM, so 64-bit Android/big Windows boot in the container QEMU service instead (FULL-OS.md). Everything 32-bit that fits your RAM boots here.</p>
 <p id="status">Ready.</p></section>
 
 <section class="card"><h2>2. Screen</h2><div id="screen_wrap"><div id="screen_container"><div style="white-space:pre;font:14px monospace;line-height:14px"></div><canvas style="display:none"></canvas></div></div>
@@ -889,18 +913,20 @@ async function boot(drive,buffer,label){
 }
 function stopEmu(){if(emu){try{emu.stop();emu.destroy();}catch(e){}emu=null;}}
 $("test").onclick=()=>boot("fda",testFloppy(),"test OS");
-const PRESET={freedos:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/freedos722.img",2,"FreeDOS"],kolibri:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/kolibri.img",3,"KolibriOS"],linux:["cdrom","https://alien-servant.github.io/agent-zero-telegram-app/images/linux.iso",10,"Buildroot Linux"],openbsd:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/openbsd-floppy.img",3,"OpenBSD"]};
+const PRESET={freedos:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/freedos722.img",2,"FreeDOS"],kolibri:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/kolibri.img",3,"KolibriOS"],linux:["cdrom","https://alien-servant.github.io/agent-zero-telegram-app/images/linux.iso",10,"Buildroot Linux"],openbsd:["fda","https://alien-servant.github.io/agent-zero-telegram-app/images/openbsd-floppy.img",3,"OpenBSD"],colet:["cdrom","os-images/colet-os-v3.iso.gz",8,"Colet OS v3"]};
 document.querySelectorAll("[data-os]").forEach(b=>b.onclick=async()=>{
  const k=b.dataset.os; if(k==="test"){boot("fda",testFloppy(),"test OS");return;}
  const [drive,url,n,label]=PRESET[k]; setStatus("Loading "+label+" …");
- try{let txt="";for(let i=0;i<n;i++){const r=await fetch(url+".b64."+i);if(!r.ok)throw new Error("HTTP "+r.status);txt+=await r.text();setStatus("Loading "+label+" "+(i+1)+"/"+n+" …");}boot(drive,b64buf(txt),label);}
+ try{let txt="";for(let i=0;i<n;i++){const r=await fetch(url+".b64."+i);if(!r.ok)throw new Error("HTTP "+r.status);txt+=await r.text();setStatus("Loading "+label+" "+(i+1)+"/"+n+" …");}let buf=b64buf(txt);if(url.endsWith(".gz")){setStatus("Unpacking "+label+" …");buf=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();}boot(drive,buf,label);}
  catch(e){setStatus("Could not load "+label+": "+e.message);}
 });
 $("run").onclick=async()=>{
  const f=$("file").files[0];if(!f){setStatus("Pick an OS file first (.iso, .img, or .bin), or run the test OS.");return;}
  let drive=$("drive").value;if(drive==="auto")drive=f.name.toLowerCase().endsWith(".iso")?"cdrom":"hda";
- setStatus("Loading "+f.name+" ("+Math.round(f.size/1048576*10)/10+" MB) …");
- boot(drive,await f.arrayBuffer(),f.name);
+ const parts=[];const CH=8*1024*1024;let done=0;
+ for(let off=0;off<f.size;off+=CH){parts.push(await f.slice(off,off+CH).arrayBuffer());done=Math.min(f.size,off+CH);setStatus("Loading "+f.name+" "+Math.round(done/1048576)+" / "+Math.round(f.size/1048576)+" MB ("+Math.round(done/f.size*100)+"%) …");}
+ const buf=new Uint8Array(f.size);let pos=0;for(const part of parts){buf.set(new Uint8Array(part),pos);pos+=part.byteLength;}
+ boot(drive,buf.buffer,f.name);
 };
 $("stop").onclick=()=>{stopEmu();setStatus("Power off.");};
 $("restart").onclick=()=>{if(lastConfig)boot(lastConfig.drive,lastConfig.buffer,lastConfig.label);else setStatus("Nothing to restart yet.");};

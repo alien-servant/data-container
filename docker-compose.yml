@@ -36,6 +36,46 @@ services:
       - ./os.html:/usr/share/nginx/html/os.html:ro
     read_only: true
     networks: [container-net]
+  # Full OS, any size, in the container (QEMU, 64-bit): Android-x86 by default.
+  #   docker compose up full-os   ->  http://127.0.0.1:8006
+  # Linux full: FULL_OS_ISO=<debian-iso-link-from-debian.org> docker compose up full-os
+  # Colet OS v3 also boots in-browser from os.html; here set FULL_OS_ISO to its ISO link/file.
+  # Needs /dev/kvm on the host for speed; without it QEMU still runs, slower.
+  full-os:
+    image: qemux/qemu:latest
+    ports:
+      - "127.0.0.1:8006:8006"
+    environment:
+      BOOT: "${FULL_OS_ISO:-https://downloads.sourceforge.net/project/android-x86/Release%209.0/android-x86_64-9.0-r2.iso}"
+      RAM_SIZE: "${FULL_OS_RAM:-8G}"
+      CPU_CORES: "${FULL_OS_CPUS:-2}"
+      DISK_SIZE: "${FULL_OS_DISK:-16G}"
+    devices:
+      - /dev/kvm
+    volumes:
+      - ./os-storage:/storage
+    networks: [container-net]
+  # Massive Colet agent: 6GB Qwen2.5-7B Q6_K GGUF (6,254,199,488 bytes) beside Colet OS v3.
+  #   docker compose up colet-agent   ->  http://127.0.0.1:8082  (llama.cpp server, OpenAI-style API)
+  # First start downloads the 6GB model into the colet-models volume. Big memory: 12GB limit,
+  # host needs 16GB RAM best (8GB minimum, slow). Colet OS v3 chat/learn/task talks to this agent.
+  colet-agent:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    ports:
+      - "127.0.0.1:8082:8080"
+    command: >
+      --hf-repo bartowski/Qwen2.5-7B-Instruct-GGUF
+      --hf-file Qwen2.5-7B-Instruct-Q6_K.gguf
+      --host 0.0.0.0 --port 8080 -c 8192 -t ${COLET_AGENT_THREADS:-4}
+    volumes:
+      - colet-models:/root/.cache
+    mem_limit: 12g
+    environment:
+      # HF token stays inside the container/host env only — never in chat or code.
+      HF_TOKEN: "${HF_TOKEN:-}"
+    networks: [container-net]
 networks:
   container-net:
     internal: false
+volumes:
+  colet-models:
