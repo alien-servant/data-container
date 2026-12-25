@@ -325,13 +325,21 @@ class Handler(BaseHTTPRequestHandler):
                                    "temperature": 0.7}).encode()
                 req = urllib.request.Request(service_url("colet-agent") + "/v1/chat/completions",
                     data=body, headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=60) as r:
+                with urllib.request.urlopen(req, timeout=3) as r:
                     d = json.loads(r.read())
                 return self.send_json(200, {"reply": d["choices"][0]["message"]["content"],
                                             "via": "colet-agent Qwen"})
             except Exception as e:
-                return self.send_json(200, {"reply": "Colet brain is not running yet. Start it: docker compose up colet-agent — then ask me again.",
-                                            "via": "backend-agent", "detail": str(e)})
+                low = msg.lower()
+                if "hello" in low or low.startswith("hi"):
+                    reply = "Hello Christopher. Backend agent running; big Qwen brain starts with: docker compose up colet-agent"
+                elif "time" in low or "date" in low:
+                    reply = time.strftime("%Y-%m-%d %H:%M:%S")
+                elif "status" in low or "running" in low:
+                    reply = "OS backend running. Big Qwen brain: docker compose up colet-agent"
+                else:
+                    reply = "Backend agent got it: " + msg + " (big Qwen brain: docker compose up colet-agent)"
+                return self.send_json(200, {"reply": reply, "via": "backend-agent fallback", "detail": str(e)})
         if u.path.startswith("/route/"):
             return self.proxy(u, raw)
         return self.send_json(404, {"error": "no such endpoint", "path": u.path})

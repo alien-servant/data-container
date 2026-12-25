@@ -13,5 +13,5 @@ docker compose up</pre>
 <a class="btn" href="https://github.com/ruvnet/RuView">Real RuView repo</a>
 <a class="btn" href="sealed.html">📦 Sealed container</a></div>
 <div class="card"><h2>Inside container frame</h2><p>Loads when RuView container runs on this same device. Blank = not running yet, do Run it.</p>
-<iframe src="http://127.0.0.1:3000" title="Real RuView local container"></iframe></div>
-</main><p style="text-align:center"><a href="os.html" style="color:#6fc3ff;font-size:20px">💻 Run OS inside container (5 OS booter)</a></p></body></html>
+<iframe data-local="http://127.0.0.1:3000" title="Real RuView local container"></iframe></div>
+</main><p style="text-align:center"><a href="os.html" style="color:#6fc3ff;font-size:20px">💻 Run OS inside container (5 OS booter)</a></p><script>document.querySelectorAll("[data-local]").forEach(function(f){if(location.protocol==="http:")f.src=f.dataset.local;else f.outerHTML="<p>RuView runs on your device: start the container, then open <a href=\"http://127.0.0.1:3000\">http://127.0.0.1:3000</a></p>"})</script></body></html>

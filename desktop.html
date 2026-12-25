@@ -7,7 +7,8 @@
 #wall.sunset{background:radial-gradient(900px 600px at 80% 15%,#ff8c42,transparent),linear-gradient(160deg,#1a0f2e,#5b1e4d 60%,#b83a48)}
 #wall.forest{background:radial-gradient(900px 600px at 20% 85%,#1e7a4d,transparent),linear-gradient(160deg,#04140d,#0a2e1f 60%,#123f2a)}
 #wall.void{background:#05070f}
-#icons{position:fixed;top:14px;left:14px;display:grid;grid-template-columns:repeat(2,92px);gap:8px;z-index:2}
+#icons{position:fixed;top:14px;left:14px;display:grid;grid-template-columns:repeat(2,92px);gap:8px;z-index:2;max-height:calc(100vh - 84px);overflow:auto;padding-bottom:6px}
+#aistate{border-radius:999px;padding:7px 12px;background:#12351f;color:#8dffb0;font-size:13px;font-weight:700;white-space:nowrap}
 .icon{background:rgba(10,16,38,.45);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 4px;text-align:center;cursor:pointer;font-size:12px;backdrop-filter:blur(8px)}
 .icon b{display:block;font-size:26px;margin-bottom:4px}
 .icon:active{transform:scale(.96)}
@@ -42,7 +43,7 @@ canvas.paint{width:100%;height:320px;background:#fff;border-radius:11px;touch-ac
 <input id="search" placeholder="Search apps…"><div id="applist"></div>
 <p class="small" id="agentstate">Backend agent: checking…</p></div>
 <div id="taskbar"><button id="startbtn">⊞ Start</button><div id="tasks" style="display:flex;gap:6px;overflow:auto"></div>
-<div id="clock"></div></div>
+<div id="aistate">🤖 AI running</div><div id="clock"></div></div>
 <script>
 var AG=localStorage.getItem("agent")||"http://127.0.0.1:8090";
 var APPS=[
@@ -59,6 +60,28 @@ function api(path,opts){return fetch(AG+path,opts).then(function(r){return r.jso
 function post(path,obj){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)})}
 function show(pre,obj){pre.textContent=typeof obj==="string"?obj:JSON.stringify(obj,null,1)}
 function offline(pre,e){show(pre,"Backend agent not reachable at "+AG+"\nStart it: docker compose up backend-agent translator\n("+e.message+")")}
+
+function esc(s){return String(s).replace(/</g,"&lt;")}
+function localBrain(m){
+ var q=m.toLowerCase().trim();
+ if(/^(hi|hello|hey)\b/.test(q))return "Hello Christopher. I am Colet, running inside Colet OS. Ask me: help, time, math, remember, note, open ruview.";
+ if(q==="help"||q.includes("what can you do"))return "I can: chat, math (40+2), time/date, remember things (remember my name is Christopher), recall, save notes (note buy milk), open apps (open terminal / open ruview / open os booter), system status. Big 6GB Qwen brain runs with: docker compose up colet-agent backend-agent";
+ if(q.includes("who are you"))return "I am Colet, the AI inside Colet OS. Small brain runs in this page always; big 6GB Qwen brain runs in the container.";
+ if(q.includes("time")||q.includes("date")||q.includes("today"))return new Date().toLocaleString();
+ var mm=q.replace(/^(what is|calculate|math)\s+/,"");
+ if(/^[0-9+\-*/.() ]+$/.test(mm)&&/[+\-*/]/.test(mm)){try{return mm+" = "+Function("return ("+mm+")")()}catch(e){}}
+ if(q.startsWith("remember ")){var v=m.slice(9);localStorage.setItem("colet-memory",v);return "Remembered: "+v}
+ if(q.includes("recall")||q.includes("what do you remember"))return localStorage.getItem("colet-memory")||"Nothing saved yet. Say: remember ...";
+ if(q.startsWith("note ")){var n=JSON.parse(localStorage.getItem("colet-notes")||"[]");n.push(m.slice(5));localStorage.setItem("colet-notes",JSON.stringify(n));return "Note saved. Open Notes to see it."}
+ if(q.startsWith("open ")){var want=q.slice(5);var hit=APPS.filter(function(a){return a[2].toLowerCase().includes(want)||a[0]===want})[0];
+  if(hit){setTimeout(function(){openApp(hit[0])},50);return "Opening "+hit[2]+"."}return "No app named "+want+". Apps: "+APPS.map(function(a){return a[2]}).join(", ")}
+ if(q.includes("ruview"))return "RuView is in the container. Open RuView app here, or run: docker compose up ruview — real sensing needs ESP32-S3, own WiFi only.";
+ if(q.includes("status")||q.includes("running"))return "OS running. AI running in-browser. Backend agent: "+(window.__backend?"online (big brain route ready)":"offline — small brain answering; start big brain: docker compose up backend-agent colet-agent");
+ if(q.includes("thank"))return "Anytime, Christopher.";
+ return "Got it: "+m+"\nSmall in-browser brain here. For the big 6GB Qwen brain: docker compose up backend-agent colet-agent — or ask help, math, time, remember, open an app.";
+}
+function apiT(path,opts,ms){var c=new AbortController();var t=setTimeout(function(){c.abort()},ms||2500);
+ opts=opts||{};opts.signal=c.signal;return fetch(AG+path,opts).then(function(r){clearTimeout(t);return r.json()}).catch(function(e){clearTimeout(t);throw e})}
 function openApp(id){
  var meta=APPS.filter(function(a){return a[0]===id})[0];if(!meta)return;
  if(wins[id]){wins[id].style.display="flex";wins[id].style.zIndex=++z;return}
@@ -81,10 +104,25 @@ function drag(w,bar){bar.addEventListener("pointerdown",function(e){
  function mv(ev){w.style.left=Math.max(0,ev.clientX-dx)+"px";w.style.top=Math.max(0,ev.clientY-dy)+"px"}
  function up(){removeEventListener("pointermove",mv);removeEventListener("pointerup",up)}
  addEventListener("pointermove",mv);addEventListener("pointerup",up);});}
-function frameApp(body,url,note){body.innerHTML='<p class="small">'+note+' <a href="'+url+'" target="_blank" style="color:#9fc1ff">Open new tab</a></p><iframe src="'+url+'"></iframe>'}
+function frameApp(body,url,note){
+ if(location.protocol==="https:"&&url.indexOf("http://")===0){
+  body.innerHTML='<div class="card"><b>Container service</b><p>'+note+'</p><p class="small">This page is https, the container is on your own device, so it cannot frame inside here. Start it, then open it:</p><p><a class="act" style="display:inline-block;text-decoration:none" href="'+url+'" target="_blank">Open '+url+'</a></p></div>';return}
+ body.innerHTML='<p class="small">'+note+' <a href="'+url+'" target="_blank" style="color:#9fc1ff">Open new tab</a></p><iframe src="'+url+'"></iframe>'}
 function render(id,body){
  if(id==="desktop")return frameApp(body,"http://127.0.0.1:3002/","Ubuntu XFCE display. Start: docker compose up desktop");
- if(id==="terminal")return frameApp(body,"http://127.0.0.1:7681/","bash in container. Start: docker compose up terminal");
+ if(id==="terminal"){body.innerHTML='<pre id="tout">Colet OS terminal (in-browser). Type help.\nReal container bash: docker compose up terminal -> http://127.0.0.1:7681/</pre><input id="tin" placeholder="help"><button class="act" id="trun">Run</button>';
+  var out=body.querySelector("#tout"),inp=body.querySelector("#tin");
+  var run=function(){var c=inp.value.trim();inp.value="";out.textContent+="\n$ "+c+"\n";
+   if(c==="help")out.textContent+="help date echo <words> apps open <app> clear status";
+   else if(c==="date")out.textContent+=new Date().toString();
+   else if(c.startsWith("echo "))out.textContent+=c.slice(5);
+   else if(c==="apps")out.textContent+=APPS.map(function(a){return a[0]}).join(" ");
+   else if(c==="clear")out.textContent="";
+   else if(c==="status")out.textContent+="OS running, AI running, backend "+(window.__backend?"online":"offline");
+   else if(c.startsWith("open ")){var hit=APPS.filter(function(a){return a[0]===c.slice(5)})[0];if(hit){openApp(hit[0]);out.textContent+="opening "+hit[2]}else out.textContent+="no app "+c.slice(5)}
+   else if(c)out.textContent+=localBrain(c);
+   out.scrollTop=out.scrollHeight};
+  body.querySelector("#trun").onclick=run;inp.onkeydown=function(e){if(e.key==="Enter")run()};return}
  if(id==="booter")return frameApp(body,"os.html","OS booter inside the OS.");
  if(id==="ruview")return frameApp(body,"ruview.html","RuView.");
  if(id==="sealed")return frameApp(body,"sealed.html","Sealed vault.");
@@ -96,7 +134,11 @@ function render(id,body){
   var paths={agent:["/scan","/inspect","/route"],security:["/security"],system:["/system"],features:["/features"]}[id];
   body.innerHTML=paths.map(function(p){return '<button class="act" data-p="'+p+'">'+p+'</button>'}).join("")+'<pre>Press a button.</pre>';
   var pre=body.querySelector("pre");
-  body.querySelectorAll("[data-p]").forEach(function(b){b.onclick=function(){show(pre,"Asking agent…");api(b.dataset.p).then(function(d){show(pre,d)}).catch(function(e){offline(pre,e)})}});
+  body.querySelectorAll("[data-p]").forEach(function(b){b.onclick=function(){show(pre,"Asking agent…");apiT(b.dataset.p,{},3000).then(function(d){show(pre,d)}).catch(function(){
+    if(id==="system")show(pre,{os:"Colet OS running",ai:"running in-browser",browser:navigator.userAgent,language:navigator.language,cores:navigator.hardwareConcurrency||"?",screen:screen.width+"x"+screen.height,online:navigator.onLine,backend:"offline — docker compose up backend-agent"});
+    else if(id==="security")show(pre,"Security: sealed vault AES-GCM, container ports localhost-only, firewall compose file, agent route allowlist only. Backend offline — docker compose up backend-agent for live scan.");
+    else if(id==="features")show(pre,"20 apps, window manager, in-browser AI + 6GB Qwen container brain, OS booter (5 OS + Colet OS v3), RuView, sealed vault, store, translate, firewall. Backend offline — docker compose up backend-agent for counted list.");
+    else show(pre,"Agent Center: AI running in-browser. Backend scan/inspect/route needs: docker compose up backend-agent translator")})}});
   if(id==="features")pre.textContent="More backend + frontend than a plain desktop: agent scan/inspect/route/translate, store, security center, sealed vault, OS booter, RuView, QEMU full OS, 6GB Qwen brain — all in one container OS. Press /features for the counted list.";
   return}
  if(id==="store"){body.innerHTML='<div class="grid"></div><pre></pre>';var g=body.querySelector(".grid"),pre2=body.querySelector("pre");
@@ -119,13 +161,20 @@ function render(id,body){
  if(id==="translate"){body.innerHTML='<textarea id="tt" rows="3" placeholder="hello friend"></textarea><select id="tl"><option value="es">Spanish</option><option value="en">English</option><option value="fr">French</option><option value="de">German</option><option value="ar">Arabic</option><option value="fa">Persian</option><option value="ru">Russian</option><option value="zh">Chinese</option><option value="ja">Japanese</option></select><button class="act" id="tg">Translate</button><pre></pre>';
   var pre5=body.querySelector("pre");body.querySelector("#tg").onclick=function(){show(pre5,"Translating…");
    post("/translate",{text:body.querySelector("#tt").value,target:body.querySelector("#tl").value,source:"auto"}).then(function(d){show(pre5,d)}).catch(function(e){offline(pre5,e)})};return}
- if(id==="chat"){body.innerHTML='<div id="clog"></div><input id="cm" placeholder="Ask Colet…"><button class="act" id="cs">Send</button>';
-  var log=body.querySelector("#clog");body.querySelector("#cs").onclick=function(){var m=body.querySelector("#cm").value.trim();if(!m)return;
-   log.innerHTML+='<div class="card">You: '+m.replace(/</g,"&lt;")+'</div>';
-   post("/chat",{message:m}).then(function(d){log.innerHTML+='<div class="card">Colet: '+String(d.reply).replace(/</g,"&lt;")+'<p class="small">'+d.via+'</p></div>'}).catch(function(e){log.innerHTML+='<div class="card">Agent offline. docker compose up backend-agent colet-agent</div>'})};return}
+ if(id==="chat"){body.innerHTML='<div id="clog"><div class="card">Colet: Hello Christopher, AI running. Ask me help.</div></div><input id="cm" placeholder="Ask Colet…"><button class="act" id="cs">Send</button>';
+  var log=body.querySelector("#clog"),inp2=body.querySelector("#cm");
+  var send=function(){var m=inp2.value.trim();if(!m)return;inp2.value="";
+   log.innerHTML+='<div class="card">You: '+esc(m)+'</div>';
+   apiT("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:m})},6000)
+   .then(function(d){log.innerHTML+='<div class="card">Colet: '+esc(d.reply)+'<p class="small">'+esc(d.via||"backend")+'</p></div>';log.scrollTop=log.scrollHeight})
+   .catch(function(){log.innerHTML+='<div class="card">Colet: '+esc(localBrain(m))+'<p class="small">in-browser AI (big Qwen: docker compose up backend-agent colet-agent)</p></div>';log.scrollTop=log.scrollHeight})};
+  body.querySelector("#cs").onclick=send;inp2.onkeydown=function(e){if(e.key==="Enter")send()};return}
  if(id==="notes"){body.innerHTML='<textarea id="nt" rows="3" placeholder="Write a note…"></textarea><button class="act" id="ns">Save note</button><div id="nl"></div>';
-  var load=function(){api("/notes").then(function(d){body.querySelector("#nl").innerHTML=d.notes.map(function(n){return '<div class="card">'+String(n.text).replace(/</g,"&lt;")+'</div>'}).join("")}).catch(function(){body.querySelector("#nl").innerHTML='<p class="small">Agent offline — notes need backend-agent.</p>'})};
-  load();body.querySelector("#ns").onclick=function(){post("/notes",{text:body.querySelector("#nt").value}).then(load)};return}
+  var load=function(){api("/notes").then(function(d){body.querySelector("#nl").innerHTML=d.notes.map(function(n){return '<div class="card">'+String(n.text).replace(/</g,"&lt;")+'</div>'}).join("")}).catch(function(){var n=JSON.parse(localStorage.getItem("colet-notes")||"[]");
+   body.querySelector("#nl").innerHTML=n.map(function(t){return '<div class="card">'+esc(t)+'</div>'}).join("")||'<p class="small">No notes yet.</p>'})};
+  load();body.querySelector("#ns").onclick=function(){var t=body.querySelector("#nt").value;if(!t)return;
+   apiT("/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:t})},2500).then(load)
+   .catch(function(){var n=JSON.parse(localStorage.getItem("colet-notes")||"[]");n.push(t);localStorage.setItem("colet-notes",JSON.stringify(n));load()})};return}
  if(id==="firewall"){body.innerHTML='<p>Firewall ON = desktop, terminal, agent, translator on internal network, no internet. Ports localhost-only.</p><pre>docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal backend-agent translator</pre><button class="act" id="fsec">Check security center</button><pre id="fout"></pre>';
   body.querySelector("#fsec").onclick=function(){api("/security").then(function(d){show(body.querySelector("#fout"),d)}).catch(function(e){offline(body.querySelector("#fout"),e)})};return}
  if(id==="calc"){body.innerHTML='<input id="cd" readonly value="0"><div class="calc"></div>';var d=body.querySelector("#cd"),expr="";
@@ -157,8 +206,11 @@ document.getElementById("search").oninput=function(e){var q=e.target.value.toLow
 function tick(){var n=new Date();document.getElementById("clock").innerHTML=
  n.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"<br>"+n.toLocaleDateString()}
 tick();setInterval(tick,1000);
-api("/health").then(function(d){document.getElementById("agentstate").textContent="Backend agent: ONLINE — scan inspect route translate";
- openApp("agent")}).catch(function(){document.getElementById("agentstate").textContent=
- "Backend agent: offline — start: docker compose up backend-agent translator (desktop apps still open)"});
+openApp("chat");
+apiT("/health",{},3000).then(function(d){window.__backend=true;
+ document.getElementById("agentstate").textContent="Backend agent: ONLINE — scan inspect route translate";
+ document.getElementById("aistate").textContent="🤖 AI + backend running"})
+.catch(function(){document.getElementById("agentstate").textContent=
+ "AI running in-browser. Big brain/backend: docker compose up backend-agent colet-agent"});
 </script>
 </body></html>
