@@ -107,9 +107,32 @@ services:
     tmpfs:
       - /tmp
     networks: [container-net]
+  # Backend agent: scan / inspect / route / translate everything in the OS.
+  #   docker compose up backend-agent translator  ->  http://127.0.0.1:8090
+  # Allowlist routing to OS services only. Localhost-only. See BACKEND.md.
+  backend-agent:
+    build: ./backend
+    ports:
+      - "127.0.0.1:8090:8090"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks: [container-net]
+  # Translator: LibreTranslate. First start downloads language models (internet once).
+  translator:
+    image: libretranslate/libretranslate:latest
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - translator-data:/home/libretranslate/.local
+    networks: [container-net]
 networks:
   container-net:
     internal: false
 volumes:
   colet-models:
   desktop-config:
+  translator-data:

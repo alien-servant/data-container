@@ -9,6 +9,12 @@ services:
     networks: [os-internal]
   terminal:
     networks: [os-internal]
+  # Backend agent + translator too. Start translator once WITH internet first
+  # so its language models download, then firewall on.
+  backend-agent:
+    networks: [os-internal]
+  translator:
+    networks: [os-internal]
 networks:
   os-internal:
     internal: true
