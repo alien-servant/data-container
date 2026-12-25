@@ -1,4 +1,6 @@
-# Data Container + RuView
+# Data Container + RuView + real God's Eye View (bilawalsidhu/gods-eye-view)
+# God's Eye: http://127.0.0.1:4173  (real TLE/CelesTrak, does not talk to satellites)
+# Run all: docker compose up --build
 # Run: docker compose -f docker-compose.yml up
 # Container page: http://127.0.0.1:8080/sealed.html
 # RuView: http://127.0.0.1:3000  (simulated without ESP32-S3 CSI board)
@@ -11,6 +13,7 @@ services:
     volumes:
       - ./sealed.html:/usr/share/nginx/html/sealed.html:ro
       - ./sealed.html:/usr/share/nginx/html/index.html:ro
+      - ./gods-eye.html:/usr/share/nginx/html/gods-eye.html:ro
     read_only: true
     networks: [container-net]
   ruview:
@@ -20,6 +23,22 @@ services:
     environment:
       - RUVIEW_API_TOKEN=${RUVIEW_API_TOKEN:-}
     networks: [container-net]
+  gods-eye:
+    build:
+      context: https://github.com/bilawalsidhu/gods-eye-view.git
+    ports:
+      - "127.0.0.1:4173:4173"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=4173
+    volumes:
+      - gev-cache:/app/.gev-cache
+      - gev-logs:/app/.gev-logs
+    networks: [container-net]
 networks:
   container-net:
     internal: false
+
+volumes:
+  gev-cache:
+  gev-logs:

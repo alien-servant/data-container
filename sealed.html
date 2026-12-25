@@ -27,11 +27,16 @@
 <p><a href="https://alien-servant.github.io/ruview-vision/" style="color:#6fc3ff">Open RuView Vision full page</a> · <a href="https://github.com/alien-servant/RuView" style="color:#6fc3ff">Original RuView fork</a></p>
 <button id="ruviewNote" class="alt">📦 Put RuView data note in container</button>
 <p>Upload RuView files above, set password, Seal — RuView data sealed inside .container, device cannot speak to it until password opens it.</p></div>
+<div class="card"><h2>👁️ God's Eye View — real one</h2>
+<p>Real bilawalsidhu/gods-eye-view in container. Public TLE from CelesTrak, math predicts satellites — does not talk to satellites.</p>
+<p><a href="gods-eye.html" style="color:#6fc3ff">▶ Run / open real God's Eye</a> · <a href="http://127.0.0.1:4173" style="color:#6fc3ff">Local container http://127.0.0.1:4173</a></p>
+<button id="gevNote" class="alt">📦 Put God's Eye data note in container</button></div>
 <div class="card"><h2>Blocked in / blocked out</h2>
 <p>✅ Sealing: no fetch, no WebSocket, no tracking, no accounts. RuView frame is separate.<br>✅ Files encrypted in your browser (AES-GCM).<br>✅ Password never leaves device.<br>✅ Sealed = encrypted. Device/apps see only scrambled container, no reading/communicating with inside data until password opens it in this app.<br>⚠️ Anyone with file + password can open it. Lose password = lose data.</p></div>
 </main>
 <script>
-const $=id=>document.getElementById(id);let picked=[];$('ruviewNote').onclick=()=>{$('note').value='RuView data '+new Date().toISOString()+' demo/live export sealed in container';$('sealStatus').textContent='RuView note added — upload files, password, Seal.'};
+const $=id=>document.getElementById(id);let picked=[];$('gevNote').onclick=()=>{$('note').value='God Eye data '+new Date().toISOString()+' TLE/CelesTrak export sealed in container';$('sealStatus').textContent='God Eye note added — upload files, password, Seal.'};
+$('ruviewNote').onclick=()=>{$('note').value='RuView data '+new Date().toISOString()+' demo/live export sealed in container';$('sealStatus').textContent='RuView note added — upload files, password, Seal.'};
 $('files').onchange=e=>{picked=[...e.target.files];$('list').innerHTML=picked.map(f=>`<li>${f.name} — ${f.size} bytes</li>`).join('')};
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=b=>{const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};

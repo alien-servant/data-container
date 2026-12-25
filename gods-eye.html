@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>God's Eye View — Real, in Data Container</title>
+<style>body{font-family:system-ui;background:#05070f;color:#e8f0f8;margin:0;padding:20px}main{max-width:900px;margin:auto}a{color:#6fc3ff}button,.btn{display:inline-block;background:#1f8cff;color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:17px;text-decoration:none;margin:6px 6px 6px 0;cursor:pointer}.card{background:#141c26;border:1px solid #2a3a4d;border-radius:16px;padding:18px;margin:16px 0}code,pre{background:#0b0f14;padding:2px 6px;border-radius:6px}pre{padding:14px;overflow:auto}.warn{color:#ffd166}iframe{width:100%;height:70vh;border:1px solid #2a3a4d;border-radius:12px;background:#000}</style></head>
+<body><main>
+<h1>👁️ God's Eye View — the real one</h1>
+<p>Real open-source <b>bilawalsidhu/gods-eye-view</b>. It does <b>not</b> talk to satellites. It downloads public orbit lists (TLE) from CelesTrak, math (SGP4) predicts where each satellite is now, draws it on a 3D globe. Real data, no fake satellite talk.</p>
+<p class="warn">Plain: GitHub Pages cannot run its server. Run it in the container below, then open it here on your own computer.</p>
+<div class="card"><h2>1. Run real one in container</h2>
+<pre>git clone https://github.com/alien-servant/data-container.git
+cd data-container
+docker compose up --build gods-eye data-container</pre>
+<p>Or original way:</p>
+<pre>git clone https://github.com/bilawalsidhu/gods-eye-view.git
+cd gods-eye-view
+docker compose up</pre>
+<p>Then open <a href="http://127.0.0.1:4173">http://127.0.0.1:4173</a> — pick Space Missions / Live Contacts. No API keys needed to start.</p>
+<a class="btn" href="http://127.0.0.1:4173">▶ Open God's Eye (local container)</a>
+<a class="btn" href="https://github.com/bilawalsidhu/gods-eye-view">Real repo</a>
+<a class="btn" href="https://godseyeview.ai">godseyeview.ai</a>
+</div>
+<div class="card"><h2>2. Inside container frame</h2>
+<p>When container is running on this same device, real God's Eye loads below. If blank, container is not running yet — do step 1.</p>
+<iframe src="http://127.0.0.1:4173" title="God's Eye View local container"></iframe>
+</div>
+<div class="card"><h2>3. Seal its data</h2>
+<p>Export / screenshot / save files from God's Eye, then seal them:</p>
+<a class="btn" href="sealed.html">📦 Sealed container — upload + lock</a>
+<a href="./">Orbit dashboard</a>
+</div>
+</main></body></html>
