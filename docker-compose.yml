@@ -14,6 +14,7 @@ services:
       - ./sealed.html:/usr/share/nginx/html/index.html:ro
       - ./ruview.html:/usr/share/nginx/html/ruview.html:ro
       - ./os.html:/usr/share/nginx/html/os.html:ro
+      - ./desktop.html:/usr/share/nginx/html/desktop.html:ro
     read_only: true
     networks: [container-net]
   ruview:
@@ -117,9 +118,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp
+    environment:
+      - AGENT_DATA=/app/data
+    volumes:
+      - agent-data:/app/data
     networks: [container-net]
   # Translator: LibreTranslate. First start downloads language models (internet once).
   translator:
@@ -136,3 +138,4 @@ volumes:
   colet-models:
   desktop-config:
   translator-data:
+  agent-data:

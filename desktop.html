@@ -1,0 +1,164 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colet OS — Desktop</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eef2ff}
+#wall{position:fixed;inset:0;background:radial-gradient(1000px 600px at 20% 10%,#2b4c9b,transparent),radial-gradient(900px 700px at 85% 90%,#6b2b9b,transparent),linear-gradient(160deg,#0b1020,#101a3a 60%,#1a0f33)}
+#wall.sunset{background:radial-gradient(900px 600px at 80% 15%,#ff8c42,transparent),linear-gradient(160deg,#1a0f2e,#5b1e4d 60%,#b83a48)}
+#wall.forest{background:radial-gradient(900px 600px at 20% 85%,#1e7a4d,transparent),linear-gradient(160deg,#04140d,#0a2e1f 60%,#123f2a)}
+#wall.void{background:#05070f}
+#icons{position:fixed;top:14px;left:14px;display:grid;grid-template-columns:repeat(2,92px);gap:8px;z-index:2}
+.icon{background:rgba(10,16,38,.45);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 4px;text-align:center;cursor:pointer;font-size:12px;backdrop-filter:blur(8px)}
+.icon b{display:block;font-size:26px;margin-bottom:4px}
+.icon:active{transform:scale(.96)}
+.win{position:fixed;width:min(760px,94vw);height:min(560px,78vh);background:rgba(17,24,48,.96);border:1px solid #3a4a82;border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;z-index:10}
+.win.max{left:0!important;top:0!important;width:100vw;height:calc(100vh - 58px);border-radius:0}
+.titlebar{display:flex;align-items:center;gap:8px;padding:9px 12px;background:rgba(255,255,255,.06);cursor:move;user-select:none;touch-action:none}
+.titlebar b{flex:1;font-size:15px}
+.tbtn{width:30px;height:30px;border-radius:9px;border:0;background:#2b3a6b;color:#fff;cursor:pointer;font-weight:700}
+.tbtn.close{background:#a83232}
+.body{flex:1;overflow:auto;padding:14px;line-height:1.45}
+.body iframe{width:100%;height:100%;min-height:340px;border:0;border-radius:10px;background:#000}
+button.act,input,select,textarea{font:inherit}
+button.act{border:0;border-radius:11px;padding:11px 14px;background:var(--accent,#4f8cff);color:#fff;font-weight:700;cursor:pointer;margin:3px}
+button.ghost{background:#2b3a6b}
+input,select,textarea{width:100%;padding:11px;border-radius:11px;background:#0e1530;color:#fff;border:1px solid #344273;margin:4px 0}
+pre{white-space:pre-wrap;background:#0a0f24;border-radius:11px;padding:11px;font-size:13px;max-height:46vh;overflow:auto}
+.card{background:#151c33;border:1px solid #2a355c;border-radius:13px;padding:12px;margin:9px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}
+.small{font-size:13px;color:#aeb9d8}
+#taskbar{position:fixed;left:0;right:0;bottom:0;height:58px;background:rgba(8,12,28,.88);backdrop-filter:blur(14px);border-top:1px solid rgba(255,255,255,.14);display:flex;align-items:center;gap:8px;padding:7px 10px;z-index:100}
+#startbtn{border:0;border-radius:13px;padding:11px 18px;background:var(--accent,#4f8cff);color:#fff;font-weight:800;cursor:pointer}
+.task{border:0;border-radius:11px;padding:10px 12px;background:#22305c;color:#fff;cursor:pointer;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clock{margin-left:auto;text-align:right;font-size:13px;line-height:1.25}
+#startmenu{position:fixed;left:10px;bottom:68px;width:min(430px,94vw);max-height:72vh;overflow:auto;background:rgba(15,22,46,.97);border:1px solid #3a4a82;border-radius:18px;padding:14px;z-index:101;display:none;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.appbtn{display:flex;gap:11px;align-items:center;width:100%;text-align:left;border:0;background:transparent;color:#eef2ff;padding:10px;border-radius:12px;cursor:pointer;font-size:15px}
+.appbtn:hover{background:#22305c}.appbtn span{font-size:24px}
+.calc{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.calc button{padding:16px;border:0;border-radius:11px;background:#22305c;color:#fff;font-size:18px;cursor:pointer}
+canvas.paint{width:100%;height:320px;background:#fff;border-radius:11px;touch-action:none}
+</style></head><body>
+<div id="wall"></div><div id="icons"></div>
+<div id="startmenu"><h2 style="margin:4px 0">Colet OS</h2>
+<input id="search" placeholder="Search apps…"><div id="applist"></div>
+<p class="small" id="agentstate">Backend agent: checking…</p></div>
+<div id="taskbar"><button id="startbtn">⊞ Start</button><div id="tasks" style="display:flex;gap:6px;overflow:auto"></div>
+<div id="clock"></div></div>
+<script>
+var AG=localStorage.getItem("agent")||"http://127.0.0.1:8090";
+var APPS=[
+["agent","🤖","Agent Center"],["security","🛡","Security Center"],["store","🛍","Store"],
+["files","📁","Files"],["settings","⚙️","Settings"],["browser","🌐","Browser"],
+["terminal","⌨️","Terminal"],["desktop","🖥","Desktop Display"],["translate","🗣","Translate"],
+["chat","💬","Colet Chat"],["notes","📝","Notes"],["system","📊","System Monitor"],
+["firewall","🔥","Firewall"],["booter","💿","OS Booter"],["ruview","👁","RuView"],
+["sealed","🔐","Sealed Vault"],["calc","🧮","Calculator"],["paint","🎨","Paint"],
+["calendar","📅","Calendar"],["features","✨","Features"]];
+var wins={},z=20;
+function el(h){var d=document.createElement("div");d.innerHTML=h;return d.firstElementChild}
+function api(path,opts){return fetch(AG+path,opts).then(function(r){return r.json()})}
+function post(path,obj){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)})}
+function show(pre,obj){pre.textContent=typeof obj==="string"?obj:JSON.stringify(obj,null,1)}
+function offline(pre,e){show(pre,"Backend agent not reachable at "+AG+"\nStart it: docker compose up backend-agent translator\n("+e.message+")")}
+function openApp(id){
+ var meta=APPS.filter(function(a){return a[0]===id})[0];if(!meta)return;
+ if(wins[id]){wins[id].style.display="flex";wins[id].style.zIndex=++z;return}
+ var w=el('<div class="win"><div class="titlebar"><span>'+meta[1]+'</span><b>'+meta[2]+'</b><button class="tbtn min">–</button><button class="tbtn maxb">▢</button><button class="tbtn close">✕</button></div><div class="body"></div></div>');
+ w.style.left=(30+Math.random()*120)+"px";w.style.top=(24+Math.random()*70)+"px";w.style.zIndex=++z;
+ document.body.appendChild(w);wins[id]=w;
+ var task=el('<button class="task">'+meta[1]+" "+meta[2]+"</button>");
+ task.onclick=function(){w.style.display=w.style.display==="none"?"flex":"none";w.style.zIndex=++z};
+ document.getElementById("tasks").appendChild(task);
+ w.querySelector(".close").onclick=function(){w.remove();task.remove();delete wins[id]};
+ w.querySelector(".min").onclick=function(){w.style.display="none"};
+ w.querySelector(".maxb").onclick=function(){w.classList.toggle("max")};
+ w.addEventListener("pointerdown",function(){w.style.zIndex=++z});
+ drag(w,w.querySelector(".titlebar"));
+ render(id,w.querySelector(".body"));
+ document.getElementById("startmenu").style.display="none";
+}
+function drag(w,bar){bar.addEventListener("pointerdown",function(e){
+ if(e.target.tagName==="BUTTON")return;var dx=e.clientX-w.offsetLeft,dy=e.clientY-w.offsetTop;
+ function mv(ev){w.style.left=Math.max(0,ev.clientX-dx)+"px";w.style.top=Math.max(0,ev.clientY-dy)+"px"}
+ function up(){removeEventListener("pointermove",mv);removeEventListener("pointerup",up)}
+ addEventListener("pointermove",mv);addEventListener("pointerup",up);});}
+function frameApp(body,url,note){body.innerHTML='<p class="small">'+note+' <a href="'+url+'" target="_blank" style="color:#9fc1ff">Open new tab</a></p><iframe src="'+url+'"></iframe>'}
+function render(id,body){
+ if(id==="desktop")return frameApp(body,"http://127.0.0.1:3002/","Ubuntu XFCE display. Start: docker compose up desktop");
+ if(id==="terminal")return frameApp(body,"http://127.0.0.1:7681/","bash in container. Start: docker compose up terminal");
+ if(id==="booter")return frameApp(body,"os.html","OS booter inside the OS.");
+ if(id==="ruview")return frameApp(body,"ruview.html","RuView.");
+ if(id==="sealed")return frameApp(body,"sealed.html","Sealed vault.");
+ if(id==="browser"){body.innerHTML='<input id="bu" placeholder="https://example.com"><button class="act" id="bg">Go</button><button class="act ghost" id="bt">New tab</button><div id="bf"></div>';
+  var go=function(tab){var u=body.querySelector("#bu").value.trim();if(!u)return;if(!/^https?:\/\//.test(u))u="https://"+u;
+   if(tab)window.open(u,"_blank");else body.querySelector("#bf").innerHTML='<iframe src="'+u+'"></iframe><p class="small">Blank = site blocks framing; use New tab, or Firefox in Desktop Display.</p>'};
+  body.querySelector("#bg").onclick=function(){go(false)};body.querySelector("#bt").onclick=function(){go(true)};return}
+ if(id==="agent"||id==="security"||id==="system"||id==="features"){
+  var paths={agent:["/scan","/inspect","/route"],security:["/security"],system:["/system"],features:["/features"]}[id];
+  body.innerHTML=paths.map(function(p){return '<button class="act" data-p="'+p+'">'+p+'</button>'}).join("")+'<pre>Press a button.</pre>';
+  var pre=body.querySelector("pre");
+  body.querySelectorAll("[data-p]").forEach(function(b){b.onclick=function(){show(pre,"Asking agent…");api(b.dataset.p).then(function(d){show(pre,d)}).catch(function(e){offline(pre,e)})}});
+  if(id==="features")pre.textContent="More backend + frontend than a plain desktop: agent scan/inspect/route/translate, store, security center, sealed vault, OS booter, RuView, QEMU full OS, 6GB Qwen brain — all in one container OS. Press /features for the counted list.";
+  return}
+ if(id==="store"){body.innerHTML='<div class="grid"></div><pre></pre>';var g=body.querySelector(".grid"),pre2=body.querySelector("pre");
+  api("/store").then(function(d){d.apps.forEach(function(a){
+   var c=el('<div class="card"><b>'+a.name+'</b><p class="small">'+a.what+'<br>port '+a.port+'</p><button class="act">'+(a.installed?"Uninstall":"Install")+'</button></div>');
+   c.querySelector("button").onclick=function(){post(a.installed?"/store/uninstall":"/store/install",{app:a.id}).then(function(r){show(pre2,r);render("store",body)}).catch(function(e){offline(pre2,e)})};
+   g.appendChild(c)})}).catch(function(e){offline(pre2,e)});return}
+ if(id==="files"){body.innerHTML='<input id="fp" placeholder="path (blank = home)"><button class="act" id="fl">List</button><button class="act ghost" id="fm">New folder</button><div id="flist"></div><textarea id="fc" rows="7" placeholder="file content"></textarea><input id="fn" placeholder="filename.txt"><button class="act" id="fw">Save file</button><pre></pre>';
+  var pre3=body.querySelector("pre"),list=function(){api("/files?path="+encodeURIComponent(body.querySelector("#fp").value)).then(function(d){
+   body.querySelector("#flist").innerHTML=d.items.map(function(i){return '<div class="card">'+(i.dir?"📁 ":"📄 ")+i.name+(i.size!=null?" · "+i.size+" B":"")+'</div>'}).join("")||'<p class="small">Empty.</p>'}).catch(function(e){offline(pre3,e)})};
+  body.querySelector("#fl").onclick=list;list();
+  body.querySelector("#fw").onclick=function(){var p=(body.querySelector("#fp").value?body.querySelector("#fp").value+"/":"")+body.querySelector("#fn").value;
+   post("/files/write",{path:p,content:body.querySelector("#fc").value}).then(function(d){show(pre3,d);list()}).catch(function(e){offline(pre3,e)})};
+  body.querySelector("#fm").onclick=function(){post("/files/mkdir",{path:body.querySelector("#fn").value}).then(function(d){show(pre3,d);list()}).catch(function(e){offline(pre3,e)})};return}
+ if(id==="settings"){body.innerHTML='<label>Wallpaper</label><select id="sw"><option>nebula</option><option>sunset</option><option>forest</option><option>void</option></select><label>Accent</label><select id="sa"><option value="#4f8cff">Blue</option><option value="#159947">Green</option><option value="#a832c8">Purple</option><option value="#e06c1f">Orange</option></select><label>Backend agent address</label><input id="sag"><button class="act" id="ss">Save settings</button><pre></pre>';
+  body.querySelector("#sag").value=AG;var pre4=body.querySelector("pre");
+  body.querySelector("#ss").onclick=function(){var st={wallpaper:body.querySelector("#sw").value,accent:body.querySelector("#sa").value};
+   applySettings(st);AG=body.querySelector("#sag").value.trim();localStorage.setItem("agent",AG);
+   post("/settings",st).then(function(d){show(pre4,d)}).catch(function(e){show(pre4,"Saved on this device. Agent offline: "+e.message)})};return}
+ if(id==="translate"){body.innerHTML='<textarea id="tt" rows="3" placeholder="hello friend"></textarea><select id="tl"><option value="es">Spanish</option><option value="en">English</option><option value="fr">French</option><option value="de">German</option><option value="ar">Arabic</option><option value="fa">Persian</option><option value="ru">Russian</option><option value="zh">Chinese</option><option value="ja">Japanese</option></select><button class="act" id="tg">Translate</button><pre></pre>';
+  var pre5=body.querySelector("pre");body.querySelector("#tg").onclick=function(){show(pre5,"Translating…");
+   post("/translate",{text:body.querySelector("#tt").value,target:body.querySelector("#tl").value,source:"auto"}).then(function(d){show(pre5,d)}).catch(function(e){offline(pre5,e)})};return}
+ if(id==="chat"){body.innerHTML='<div id="clog"></div><input id="cm" placeholder="Ask Colet…"><button class="act" id="cs">Send</button>';
+  var log=body.querySelector("#clog");body.querySelector("#cs").onclick=function(){var m=body.querySelector("#cm").value.trim();if(!m)return;
+   log.innerHTML+='<div class="card">You: '+m.replace(/</g,"&lt;")+'</div>';
+   post("/chat",{message:m}).then(function(d){log.innerHTML+='<div class="card">Colet: '+String(d.reply).replace(/</g,"&lt;")+'<p class="small">'+d.via+'</p></div>'}).catch(function(e){log.innerHTML+='<div class="card">Agent offline. docker compose up backend-agent colet-agent</div>'})};return}
+ if(id==="notes"){body.innerHTML='<textarea id="nt" rows="3" placeholder="Write a note…"></textarea><button class="act" id="ns">Save note</button><div id="nl"></div>';
+  var load=function(){api("/notes").then(function(d){body.querySelector("#nl").innerHTML=d.notes.map(function(n){return '<div class="card">'+String(n.text).replace(/</g,"&lt;")+'</div>'}).join("")}).catch(function(){body.querySelector("#nl").innerHTML='<p class="small">Agent offline — notes need backend-agent.</p>'})};
+  load();body.querySelector("#ns").onclick=function(){post("/notes",{text:body.querySelector("#nt").value}).then(load)};return}
+ if(id==="firewall"){body.innerHTML='<p>Firewall ON = desktop, terminal, agent, translator on internal network, no internet. Ports localhost-only.</p><pre>docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal backend-agent translator</pre><button class="act" id="fsec">Check security center</button><pre id="fout"></pre>';
+  body.querySelector("#fsec").onclick=function(){api("/security").then(function(d){show(body.querySelector("#fout"),d)}).catch(function(e){offline(body.querySelector("#fout"),e)})};return}
+ if(id==="calc"){body.innerHTML='<input id="cd" readonly value="0"><div class="calc"></div>';var d=body.querySelector("#cd"),expr="";
+  "789/456*123-0.=+C".split("").forEach(function(k){var b=el("<button>"+k+"</button>");b.onclick=function(){
+   if(k==="C"){expr="";d.value="0"}else if(k==="="){try{d.value=Function("return ("+expr.replace(/[^0-9+\-*/.()]/g,"")+")")();expr=String(d.value)}catch(e){d.value="Error";expr=""}}
+   else{expr+=k;d.value=expr}};body.querySelector(".calc").appendChild(b)});return}
+ if(id==="paint"){body.innerHTML='<input type="color" id="pc" value="#2255ff" style="height:44px"><canvas class="paint" width="900" height="420"></canvas><button class="act" id="pclr">Clear</button>';
+  var cv=body.querySelector("canvas"),ctx=cv.getContext("2d"),down=false;
+  cv.addEventListener("pointerdown",function(e){down=true;ctx.beginPath();ctx.moveTo(e.offsetX*900/cv.clientWidth,e.offsetY*420/cv.clientHeight)});
+  cv.addEventListener("pointermove",function(e){if(!down)return;ctx.strokeStyle=body.querySelector("#pc").value;ctx.lineWidth=5;ctx.lineTo(e.offsetX*900/cv.clientWidth,e.offsetY*420/cv.clientHeight);ctx.stroke()});
+  addEventListener("pointerup",function(){down=false});
+  body.querySelector("#pclr").onclick=function(){ctx.clearRect(0,0,900,420)};return}
+ if(id==="calendar"){var now=new Date();body.innerHTML='<h2>'+now.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"})+'</h2><p style="font-size:42px">'+now.toLocaleTimeString()+'</p>';return}
+ body.innerHTML="<p>App ready.</p>";
+}
+function applySettings(st){if(st.wallpaper)document.getElementById("wall").className=st.wallpaper==="nebula"?"":st.wallpaper;
+ if(st.accent)document.documentElement.style.setProperty("--accent",st.accent);
+ localStorage.setItem("colet-settings",JSON.stringify(st))}
+try{applySettings(JSON.parse(localStorage.getItem("colet-settings")||"{}"))}catch(e){}
+var icons=document.getElementById("icons"),list=document.getElementById("applist");
+APPS.forEach(function(a){
+ var i=el('<div class="icon"><b>'+a[1]+"</b>"+a[2]+"</div>");i.onclick=function(){openApp(a[0])};icons.appendChild(i);
+ var b=el('<button class="appbtn"><span>'+a[1]+"</span>"+a[2]+"</button>");b.dataset.name=a[2].toLowerCase();
+ b.onclick=function(){openApp(a[0])};list.appendChild(b);});
+document.getElementById("startbtn").onclick=function(){var m=document.getElementById("startmenu");
+ m.style.display=m.style.display==="block"?"none":"block"};
+document.getElementById("search").oninput=function(e){var q=e.target.value.toLowerCase();
+ list.querySelectorAll(".appbtn").forEach(function(b){b.style.display=b.dataset.name.includes(q)?"flex":"none"})};
+function tick(){var n=new Date();document.getElementById("clock").innerHTML=
+ n.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+"<br>"+n.toLocaleDateString()}
+tick();setInterval(tick,1000);
+api("/health").then(function(d){document.getElementById("agentstate").textContent="Backend agent: ONLINE — scan inspect route translate";
+ openApp("agent")}).catch(function(){document.getElementById("agentstate").textContent=
+ "Backend agent: offline — start: docker compose up backend-agent translator (desktop apps still open)"});
+</script>
+</body></html>

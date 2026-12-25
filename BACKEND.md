@@ -22,3 +22,12 @@ Translator (first start downloads language models, needs internet once):
 Buttons for all of it are on os.html ("Backend agent" section).
 Firewall file also puts backend-agent + translator on the internal network —
 start translator once with internet first so its models download, then firewall on.
+
+## Colet OS Desktop (desktop.html)
+Full OS shell: window manager, Start menu + search, taskbar, 20 apps —
+Agent Center, Security Center, Store, Files, Settings, Browser, Terminal,
+Desktop Display, Translate, Colet Chat, Notes, System Monitor, Firewall,
+OS Booter, RuView, Sealed Vault, Calculator, Paint, Calendar, Features.
+Backend endpoints behind it: /apps /store/install /settings /files
+/files/read /files/write /security /system /notes /chat /events /features.
+Settings/notes/files/installed-apps persist in the agent-data volume.

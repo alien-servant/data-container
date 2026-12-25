@@ -5,7 +5,7 @@ Stdlib only. Localhost-published by compose (127.0.0.1:8090).
 Routing is allowlist-only to the OS's own container services — no open proxy.
 Inspect never returns secret-looking env values.
 """
-import hashlib, json, os, platform, socket, sys, urllib.request, urllib.error
+import hashlib, json, os, platform, shutil, socket, sys, time, urllib.request, urllib.error, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -104,6 +104,78 @@ def translate(text, source, target):
         return {"error": "no translator up", "detail": str(e2),
                 "fix": "docker compose up translator   (or: docker compose up colet-agent)"}
 
+
+# ---------- OS backend: apps, store, settings, files, security, system, notes ----------
+DATA = os.environ.get("AGENT_DATA", os.path.join(os.getcwd(), "data"))
+FILES_DIR = os.path.join(DATA, "files")
+EVENTS = []
+def _ensure():
+    os.makedirs(FILES_DIR, exist_ok=True)
+def _load(name, default):
+    _ensure()
+    try:
+        with open(os.path.join(DATA, name)) as f: return json.load(f)
+    except Exception:
+        return default
+def _save(name, obj):
+    _ensure()
+    tmp = os.path.join(DATA, name + ".tmp")
+    with open(tmp, "w") as f: json.dump(obj, f, indent=1)
+    os.replace(tmp, os.path.join(DATA, name))
+def event(kind, detail):
+    EVENTS.append({"t": int(time.time()), "kind": kind, "detail": str(detail)[:200]})
+    del EVENTS[:-200]
+
+APPS = [
+ {"id":"desktop","name":"Desktop Display","what":"Ubuntu XFCE + Firefox","service":"desktop","port":3002},
+ {"id":"terminal","name":"Terminal","what":"bash in container","service":"terminal","port":7681},
+ {"id":"ruview","name":"RuView","what":"WiFi people view","service":"ruview","port":3000},
+ {"id":"colet-agent","name":"Colet Agent","what":"6GB Qwen brain","service":"colet-agent","port":8082},
+ {"id":"full-os","name":"Full OS QEMU","what":"Android/Debian any size","service":"full-os","port":8006},
+ {"id":"translator","name":"Translator","what":"LibreTranslate","service":"translator","port":5000},
+ {"id":"backend-agent","name":"Backend Agent","what":"scan inspect route translate","service":"backend-agent","port":8090},
+ {"id":"sealed","name":"Sealed Container","what":"encrypted upload vault","service":"data-container","port":8080},
+ {"id":"os-booter","name":"OS Booter","what":"5 OS + Colet OS v3 in browser","service":"os","port":8081},
+]
+def apps():
+    installed = _load("installed.json", [a["id"] for a in APPS])
+    return {"apps": [dict(a, installed=a["id"] in installed,
+            start=f"docker compose up {a['service']}") for a in APPS]}
+def safe_path(rel):
+    _ensure()
+    base = os.path.realpath(FILES_DIR)
+    full = os.path.realpath(os.path.join(base, rel or ""))
+    if full != base and not full.startswith(base + os.sep):
+        raise ValueError("path escapes files sandbox")
+    return full
+def system_info():
+    mem = {}
+    try:
+        for line in open("/proc/meminfo"):
+            k, v = line.split(":", 1); mem[k] = v.strip()
+    except Exception: pass
+    disk = shutil.disk_usage(DATA if os.path.exists(DATA) else ".")
+    return {"platform": platform.platform(), "python": sys.version.split()[0],
+            "cpus": os.cpu_count(), "load": os.getloadavg() if hasattr(os, "getloadavg") else None,
+            "mem_total": mem.get("MemTotal"), "mem_available": mem.get("MemAvailable"),
+            "disk_total_gb": round(disk.total/1e9,1), "disk_free_gb": round(disk.free/1e9,1),
+            "uptime_s": int(time.time() - START)}
+START = time.time()
+def security():
+    sc = scan()
+    return {"localhost_only_ports": [3002,7681,8006,8080,8081,8082,8090,5000],
+            "firewall": "docker compose -f docker-compose.yml -f docker-compose.firewall.yml up desktop terminal backend-agent translator",
+            "route_allowlist": sorted(SERVICES), "secrets_hidden_in_inspect": True,
+            "services_up": sc["up"], "services_down": sc["down"],
+            "warnings": ["Never publish desktop/terminal/agent ports to the internet.",
+                         "Desktop has passwordless sudo inside its container."]}
+FEATURES = ["desktop display","browser","terminal","firewall controls","backend agent",
+ "scan everything","inspect everything","route everything","translate","app store",
+ "settings sync","files sandbox","security center","agent center","system monitor",
+ "notes","chat with Colet agent","sealed vault","OS booter","RuView","full OS QEMU",
+ "6GB Qwen brain","window manager","start menu search","taskbar","themes/wallpapers",
+ "calculator","paint","calendar/clock","event log"]
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -146,6 +218,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"languages": ["en", "es", "fr", "de", "it", "pt",
                     "ru", "ar", "fa", "zh", "ja", "ko", "hi"],
                     "note": "translator service down; start: docker compose up translator"})
+        if u.path == "/apps" or u.path == "/store":
+            return self.send_json(200, apps())
+        if u.path == "/settings":
+            return self.send_json(200, _load("settings.json", {"theme":"dark","accent":"#4f8cff","wallpaper":"nebula"}))
+        if u.path == "/system":
+            return self.send_json(200, system_info())
+        if u.path == "/security":
+            return self.send_json(200, security())
+        if u.path == "/features":
+            return self.send_json(200, {"count": len(FEATURES), "features": FEATURES})
+        if u.path == "/events":
+            return self.send_json(200, {"events": EVENTS[-100:]})
+        if u.path == "/notes":
+            return self.send_json(200, {"notes": _load("notes.json", [])})
+        if u.path == "/files":
+            try:
+                rel = parse_qs(u.query).get("path", [""])[0]
+                full = safe_path(rel)
+                items = []
+                for name in sorted(os.listdir(full)):
+                    fp = os.path.join(full, name)
+                    items.append({"name": name, "dir": os.path.isdir(fp),
+                                  "size": os.path.getsize(fp) if os.path.isfile(fp) else None})
+                return self.send_json(200, {"path": rel, "items": items})
+            except Exception as e:
+                return self.send_json(400, {"error": str(e)})
+        if u.path == "/files/read":
+            try:
+                full = safe_path(parse_qs(u.query).get("path", [""])[0])
+                with open(full, "r", errors="replace") as f: content = f.read(200000)
+                return self.send_json(200, {"content": content})
+            except Exception as e:
+                return self.send_json(400, {"error": str(e)})
         return self.send_json(404, {"error": "no such endpoint", "path": u.path})
     def do_POST(self):
         u = urlparse(self.path)
@@ -166,6 +271,67 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "send {text, target, source?}"})
             return self.send_json(200, translate(text, data.get("source", "auto"),
                                                  data.get("target", "es")))
+        if u.path == "/settings":
+            cur = _load("settings.json", {}); cur.update(data); _save("settings.json", cur)
+            event("settings", list(data.keys())); return self.send_json(200, cur)
+        if u.path in ("/store/install", "/store/uninstall"):
+            app = data.get("app"); installed = _load("installed.json", [a["id"] for a in APPS])
+            if app not in [a["id"] for a in APPS]:
+                return self.send_json(404, {"error": "no such app"})
+            if u.path.endswith("install") and app not in installed: installed.append(app)
+            if u.path.endswith("uninstall") and app in installed: installed.remove(app)
+            _save("installed.json", installed); event("store", u.path + " " + str(app))
+            svc = [a for a in APPS if a["id"] == app][0]["service"]
+            return self.send_json(200, {"installed": installed,
+                "start": f"docker compose up {svc}" if u.path.endswith("install") else f"docker compose stop {svc}"})
+        if u.path == "/files/write":
+            try:
+                full = safe_path(data.get("path", ""))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                with open(full, "w") as f: f.write(str(data.get("content", ""))[:500000])
+                event("files", "write " + str(data.get("path")))
+                return self.send_json(200, {"ok": True, "path": data.get("path")})
+            except Exception as e:
+                return self.send_json(400, {"error": str(e)})
+        if u.path == "/files/mkdir":
+            try:
+                os.makedirs(safe_path(data.get("path", "")), exist_ok=True)
+                return self.send_json(200, {"ok": True})
+            except Exception as e:
+                return self.send_json(400, {"error": str(e)})
+        if u.path == "/files/delete":
+            try:
+                full = safe_path(data.get("path", ""))
+                if os.path.isdir(full): shutil.rmtree(full)
+                elif os.path.exists(full): os.remove(full)
+                event("files", "delete " + str(data.get("path")))
+                return self.send_json(200, {"ok": True})
+            except Exception as e:
+                return self.send_json(400, {"error": str(e)})
+        if u.path == "/notes":
+            notes = _load("notes.json", [])
+            note = {"id": uuid.uuid4().hex[:8], "text": str(data.get("text", ""))[:5000],
+                    "t": int(time.time())}
+            notes.append(note); _save("notes.json", notes)
+            return self.send_json(200, {"note": note, "notes": notes})
+        if u.path == "/notes/delete":
+            notes = [n for n in _load("notes.json", []) if n["id"] != data.get("id")]
+            _save("notes.json", notes); return self.send_json(200, {"notes": notes})
+        if u.path == "/chat":
+            msg = str(data.get("message", "")).strip()
+            if not msg: return self.send_json(400, {"error": "send {message}"})
+            try:
+                body = json.dumps({"messages": [{"role": "user", "content": msg}],
+                                   "temperature": 0.7}).encode()
+                req = urllib.request.Request(service_url("colet-agent") + "/v1/chat/completions",
+                    data=body, headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    d = json.loads(r.read())
+                return self.send_json(200, {"reply": d["choices"][0]["message"]["content"],
+                                            "via": "colet-agent Qwen"})
+            except Exception as e:
+                return self.send_json(200, {"reply": "Colet brain is not running yet. Start it: docker compose up colet-agent — then ask me again.",
+                                            "via": "backend-agent", "detail": str(e)})
         if u.path.startswith("/route/"):
             return self.proxy(u, raw)
         return self.send_json(404, {"error": "no such endpoint", "path": u.path})
