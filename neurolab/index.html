@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08141c">
+<title>AlienX NeuroLab · Fly brain</title>
+<style>
+*{box-sizing:border-box}body{background:#08141c;color:#eff8fa;font:15px/1.5 system-ui;margin:0;--a:#6af3c9;--b:#233d48;--m:#aac1cc;color-scheme:dark}main{max-width:880px;margin:auto;padding:16px 14px 70px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:4px 0 14px;border-bottom:1px solid var(--b)}b{color:var(--a)}small,.tag{font:12px ui-monospace,monospace;color:var(--m)}.tag{letter-spacing:1.4px;text-transform:uppercase;color:var(--a)}h1{font-size:clamp(26px,5vw,39px);letter-spacing:-1px;margin:18px 0 0}p{margin:5px 0 12px;color:var(--m);font-size:14px}section,details{background:#0e202b;border:1px solid var(--b);border-radius:16px;padding:15px;margin:12px 0}h2{font-size:17px;margin:0 0 8px}button,select,input{font:inherit;border-radius:10px;border:1px solid #365462;background:#102936;color:inherit;min-height:45px;padding:9px;width:100%;min-width:0;cursor:pointer}input,select{font-size:16px}button{font-weight:600}button:active{transform:scale(.98)}button:disabled{opacity:.5}#go{background:var(--a);color:#092027;border:none;margin-top:10px}#rate{accent-color:var(--a);padding:0;margin:0}label{display:block;margin:9px 0 4px;color:#d3e6ec}summary{cursor:pointer;padding:5px 0;font-weight:600}canvas{width:100%;display:block;background:#081820;border-radius:8px}strong{font-size:24px;display:block;font-weight:550;font-variant-numeric:tabular-nums}.stats{margin:12px 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.stats div{border-left:2px solid #3e676e;padding-left:8px}#msg{color:#f8d69d;margin:8px 0}a{color:var(--a)}#download{display:block;padding:10px 0}#trial,#prev,#out{overflow-wrap:anywhere}.dim{color:var(--m);font-size:13px}.line{display:flex;gap:8px;margin-top:8px}.line button{font-size:14px}#trial{font-size:13px;color:#b9d6de;margin-bottom:10px}@media(min-width:710px){article{display:grid;grid-template-columns:1.45fr 1fr;gap:14px;align-items:start}section{padding:20px}}
+</style>
+<main><header><span><b>✳ AlienX</b> &nbsp; NeuroLab</span><small>FLYWIRE / v783</small></header>
+<h1>Fly brain lab</h1><div class="dim" id="net">Starting simulation…</div>
+<article><section><div class="row"><span class="tag">Spike raster</span><small>100 ms</small></div>
+<div id="trial">Preparing a sugar trial…</div>
+<canvas id="plot" width="960" height="460" aria-label="Simulated firing times for up to 60 most active neurons"></canvas>
+<div class="row"><small>0</small><small>25</small><small>50</small><small>75</small><small>100 ms</small></div>
+<div class="stats"><div><small>Spikes</small><strong id="total">—</strong></div><div><small>Active cells</small><strong id="active">—</strong></div><div><small>MN9 L/R</small><strong id="mn">—</strong></div></div>
+<div class="dim">Each mark is a spike. Rows show up to 60 cells ranked by spike count. MN9 tracks two feeding motor neurons.</div>
+<div id="prev" class="dim"></div>
+</section>
+<section><h2>Experiment</h2>
+<label for="mode">Stimulus</label><select id="mode"><option>Sugar</option><option>Bitter</option><option>Sugar + bitter</option><option>Single neuron</option><option>No input</option></select>
+<div id="single" hidden><label for="target">FlyWire ID</label><input id="target" inputmode="numeric"></div>
+<label for="rate" class="row">Input rate <b id="hz">200 Hz</b></label><input type="range" id="rate" min="0" max="500" step="10" value="200">
+<button id="go" disabled>Run trial</button><div id="msg" role="status"></div>
+<button id="load" disabled>Load full network · 104 MB</button>
+<p id="hint">Quick mode uses 237 cells. The full network uses more memory and may reload on older phones. Wi-Fi recommended.</p>
+</section></article>
+<section><h2>Neuron inspector</h2><p>Choose a firing cell from the last trial to stimulate it or block its output in the next trial.</p>
+<select id="cell" aria-label="Active cells"></select><p id="out"></p><div class="line"><button id="stim">Stimulate</button><button id="silence">Silence</button></div>
+<label for="mute">Silenced ID · clear to restore</label><input inputmode="numeric" id="mute" placeholder="None">
+<a id="download" download="fly-spikes.csv">Save last trial as CSV ↓</a>
+</section>
+<details><summary>How to interpret a trial</summary>
+<p>Each run starts at rest and uses the same random seed. Compare Sugar with Sugar + bitter at the same input rate. No input should give zero spikes. These results cannot measure pleasure, pain or consciousness.</p>
+<p>This browser adaptation uses simplified leaky integrate-and-fire cells, 0.1 ms steps, 1.8 ms delays and 2.2 ms refractory periods. The input rate sets the probability of a pulse per step. It is an exploratory model without a simulated body or chemical signaling. It has not been validated against the research simulator.</p>
+<p>Quick mode includes 23 sugar and 42 bitter sensory cells, two MN9 neurons and the 110 strongest downstream targets by summed absolute weight for each taste, with duplicates removed. Missing pathways can leave MN9 silent. Full mode uses all 15,091,983 connectivity rows. In single-cell mode you can paste a FlyWire v783 ID. The CSV includes every spike, even those outside the plot.</p>
+<p>Data from FlyWire (Dorkenwald et al.) and model based on Shiu et al., via <a href="https://github.com/eonsystemspbc/fly-brain/tree/72b04ce1436cd2a6d864bfac7d278e3a168a6d4a">Eon's public model and example notebook</a>. <a href="https://github.com/alien-servant/data-container/tree/main/neurolab">Lab source</a></p></details>
+</main>
+<script>
+const $=id=>document.getElementById(id),fmt=x=>x.toLocaleString('en-US'),w=new Worker('engine.js')
+let size,last,tag,rows=[],url
+function busy(b){for(let k of ['go','load','mode','rate','mute','target','stim','silence'])$(k).disabled=b}
+function mode(){$('single').hidden=$('mode').selectedIndex!==3;$('rate').disabled=$('mode').selectedIndex===4}
+$('mode').onchange=mode
+$('rate').oninput=()=>$('hz').textContent=$('rate').value+' Hz'
+function run(){
+ let d={mode:$('mode').selectedIndex,hz:+$('rate').value,id:$('target').value.trim(),mute:$('mute').value.trim()}
+ if(!/^\d{0,18}$/.test(d.mute)||d.mode===3&&!/^\d{18}$/.test(d.id))return $('msg').textContent='Enter an 18-digit FlyWire ID.'
+ tag=(size===237?'Quick':'Full')+' · '+$('mode').value+(d.mode===3?' '+d.id:'')+(d.mode===4?'':' · '+d.hz+' Hz')+(d.mute?' · silenced '+d.mute:'')
+ busy(true);$('msg').textContent='Running…';w.postMessage(d)
+}
+$('go').onclick=run
+$('load').onclick=()=>{busy(true);$('msg').textContent='Downloading FlyWire v783…';w.postMessage({load:true})}
+$('cell').onchange=()=>{let a=rows[$('cell').selectedIndex];$('out').textContent=a?a[1]+' spikes · '+fmt(a[2])+' outgoing records':'No active cells';$('stim').disabled=$('silence').disabled=!a}
+$('stim').onclick=()=>{$('target').value=$('cell').value;$('mode').selectedIndex=3;mode();$('target').scrollIntoView({block:'center'})}
+$('silence').onclick=()=>{$('mute').value=$('cell').value;$('go').scrollIntoView({block:'center'})}
+w.onerror=()=>{$('msg').textContent='Simulation stopped. Reload this page to restart in quick mode.'}
+w.onmessage=({data:d})=>{
+ if(d.msg)return $('msg').textContent=d.msg
+ busy(false);mode();$('msg').textContent=d.error||''
+ if(d.error)return
+ if(d.ready){
+ size=d.n;$('net').textContent=(size===237?'Quick':'Full')+' · '+fmt(size)+' neurons · '+fmt(d.count)+' records'
+ if(size!==237){$("mute").value="";$('load').hidden=true;$('hint').textContent='Full network loaded. The silenced ID resets when loading. Reload the page for quick mode.'}
+ $('target').value=$('target').value||d.first;run();return
+ }
+ $('trial').textContent=tag;$('total').textContent=fmt(d.events.length);$('active').textContent=fmt(d.total);$('mn').textContent=d.mn.join('/')
+ $('prev').textContent=last?'Previous trial · '+last:'';last=tag+' · '+fmt(d.events.length)+' spikes'
+ rows=d.top;$('cell').replaceChildren(...rows.map(a=>new Option(a[0]+' · '+a[1],a[0])));$('cell').onchange()
+ let c=$('plot').getContext('2d');c.clearRect(0,0,960,460)
+ c.fillStyle='#193543';for(let x=0;x<960;x+=120)c.fillRect(x,0,2,460)
+ for(let y=0;y<460;y+=46)c.fillRect(0,y,960,2)
+ let pos=new Map(rows.map((r,i)=>[r[0],i])),h=440/Math.max(1,rows.length)
+ for(let [t,id] of d.events){let i=pos.get(id);if(i===undefined)continue;c.fillStyle=i%2?'#69ead0':'#87cfff';c.fillRect(t*.95+3,10+h*(i+.5)-3,4,Math.min(10,h*.87))}
+ if(!rows.length){c.font='38px system-ui';c.fillStyle='#aac1cc';c.fillText('No spikes recorded',300,235)}
+ if(url)URL.revokeObjectURL(url)
+ url=URL.createObjectURL(new Blob(['trial,time_ms,flywire_id\n',d.events.map(([t,id])=>[tag,(t/10).toFixed(1),id].join(',')).join('\n')],{type:'text/csv'}));$('download').href=url
+}
+</script></html>
