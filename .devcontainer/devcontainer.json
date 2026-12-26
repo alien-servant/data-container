@@ -1,8 +1,7 @@
 {
- "name":"Orbit",
- "image":"mcr.microsoft.com/devcontainers/base:ubuntu",
- "features":{"ghcr.io/devcontainers/features/docker-in-docker:2":{}},
- "postStartCommand":"docker compose up --build -d",
- "forwardPorts":[8787],
- "portsAttributes":{"8787":{"label":"Orbit","onAutoForward":"openBrowser"}}
+ "name":"AlienX NeuroMechFly 3D",
+ "image":"mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+ "postStartCommand":"nohup node neurolab/serve.cjs >/tmp/neurolab.log 2>&1 </dev/null &",
+ "forwardPorts":[8788],
+ "portsAttributes":{"8788":{"label":"Fly brain 3D","onAutoForward":"openBrowser","protocol":"http"}}
 }
