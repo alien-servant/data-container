@@ -8,8 +8,36 @@
 <section id="hab"><div class="row"><span class="tag">Leaf habitat</span><small id="motion">Exploring</small></div>
 <canvas id="leaf" width="1200" height="800" style="margin:12px 0;touch-action:manipulation" aria-label="Tap the leaf to place the selected food"></canvas>
 <div class="row"><select id="food" aria-label="Food"><option>Sugar</option><option>Bitter</option><option>Sugar + bitter</option></select><button id="place">Place food</button><button id="pause">Pause</button></div>
-<p style="margin-top:10px">Tap the leaf to place food. Contact runs a taste trial at the selected rate. Walking is scripted. MN9 spikes trigger a feeding gesture.</p>
+<p style="margin-top:10px">Tap the leaf to place food. Contact runs a taste trial at the selected rate. Walking is scripted or steered by FlyLink. MN9 spikes trigger a feeding gesture.</p>
 <div id="readout" class="dim" role="status"></div></section>
+<details id="linkbox"><summary>FlyLink · <span id="linkstate">Disconnected</span></summary>
+<p>Virtual neural interface · session only</p>
+<select id="role" aria-label="FlyLink mode"><option>Monitor · read only</option><option>Assist · add stimulation</option><option>Lead · control input and body</option></select>
+<div class="line"><button id="connect">Connect</button><button id="disconnect" disabled>Disconnect</button></div>
+<p id="wire" role="status">Connect to listen to completed trials.</p>
+<div class="line"><button id="step" disabled>Step once</button><button id="loop" disabled>Start loop</button></div>
+<p id="packet" style="overflow-wrap:anywhere"></p>
+<details><summary>Program &amp; instructions</summary>
+<p>Load a JSON file or edit this example. Connect to activate changes. The example stimulates one MN9 cell, then switches sides if the left cell fired.</p>
+<input type="file" id="upload" accept=".json,application/json" aria-label="Load FlyLink program">
+<textarea id="code" spellcheck="false" aria-label="FlyLink JSON" style="width:100%;height:265px;background:#081820;color:#94f6d5;border:1px solid #365462;border-radius:10px;padding:8px;font:14px/1.5 monospace;margin-top:8px">[
+  {
+    "when": {"left": 1},
+    "drive": {"720575940618238523": 300},
+    "input": "none",
+    "move": [0.25, 0.65]
+  },
+  {
+    "when": {},
+    "drive": {"720575940660219265": 300},
+    "input": "none",
+    "move": [0.75, 0.35]
+  }
+]</textarea>
+<a id="savecode" download="flylink.json" href="#">Save program ↓</a>
+<p>Rules run top to bottom. First match wins. Empty when matches anything. Conditions are minimum counts from the previous trial. Use left, right, spikes, or a quoted neuron ID. You can also match food with sugar, bitter, mixed, or none (no contact). Connecting resets counts.</p>
+<p>Drive maps loaded neuron IDs to 1–500 Hz. Assist adds drives to trial inputs. A drive replaces the rate for the same cell. Editor silence always wins. Lead also accepts input (sugar, bitter, mixed, none) and move [x,y] from 0 to 1 across the leaf, measured from top left. Omit a command to keep normal behavior.</p>
+<p>Step runs one fresh 100 ms trial. Loop waits at least 2 seconds between trials. Pause freezes movement only. Disconnect stops new commands and restores walking. It leaves manual edits and any running trial intact. This is a rule interpreter, with no access to real devices.</p></details></details>
 <details id="editor"><summary>Brain editor · <span id="editcount">0 edits</span></summary>
 <p>Browse all loaded cells, including silent ones. Load the full network below for all 138,639 IDs. Edits apply to subsequent trials until cleared or reloaded.</p>
 <div class="row"><select id="group" aria-label="Circuit"><option>All cells</option><option>Sugar sensors</option><option>Bitter sensors</option><option>MN9 feeding</option></select><input id="find" inputmode="numeric" placeholder="Search ID" aria-label="Search neuron IDs"></div>
@@ -54,9 +82,11 @@ $('mode').onchange=mode
 $('rate').oninput=()=>$('hz').textContent=$('rate').value+' Hz'
 function run(){
  let d={edits:[...changes.values()],mode:$('mode').selectedIndex,hz:+$('rate').value,id:$('target').value.trim(),mute:$('mute').value.trim()}
+ let suffix=command(d)
  if(!/^\d{0,18}$/.test(d.mute)||d.mode===3&&!/^\d{18}$/.test(d.id))return $('msg').textContent='Enter an 18-digit FlyWire ID.'
- tag=(size===237?'Quick':'Full')+' · '+$('mode').value+(d.mode===3?' '+d.id:'')+(d.mode===4?'':' · '+d.hz+' Hz')+(d.mute?' · silenced '+d.mute:'')
+ tag=(size===237?'Quick':'Full')+' · '+$('mode').options[d.mode].text+(d.mode===3?' '+d.id:'')+(d.mode===4?'':' · '+d.hz+' Hz')+(d.mute?' · silenced '+d.mute:'')
  if(changes.size)tag+=' · '+changes.size+(changes.size===1?' edit':' edits')
+ tag+=suffix
  busy(true);$('msg').textContent='Running…';w.postMessage(d)
 }
 $('go').onclick=run
@@ -69,7 +99,7 @@ w.onmessage=({data:d})=>{
  if(d.directory)return directory(d)
  if(d.msg)return $('msg').textContent=d.msg
  busy(false);mode();$('msg').textContent=d.error||''
- if(d.error){$('result').textContent=$('readout').textContent=d.error;return}
+ if(d.error){if(role){unplug();$('wire').textContent=d.error}$('result').textContent=$('readout').textContent=d.error;return}
  if(d.ready){
  browse();size=d.n;$('net').textContent=(size===237?'Quick':'Full')+' · '+fmt(size)+' neurons · '+fmt(d.count)+' records'
  if(size!==237){$("mute").value="";$('load').hidden=true;$('hint').textContent='Full network loaded. The silenced ID resets when loading. Reload the page for quick mode.'}
@@ -87,6 +117,77 @@ w.onmessage=({data:d})=>{
  if(url)URL.revokeObjectURL(url)
  url=URL.createObjectURL(new Blob(['trial,time_ms,flywire_id\n',d.events.map(([t,id])=>[tag,(t/10).toFixed(1),id].join(',')).join('\n')],{type:'text/csv'}));$('download').href=url
 }
+let role=0,program=[],sample={left:0,right:0,spikes:0},goal=null,looping=false,timer,contact='none',seq=0,epoch=0,sent=-1
+const flavors=['sugar','bitter','mixed','none'],isId=k=>/^\d{18}$/.test(k)
+function parseProgram(){
+ let rules=JSON.parse($('code').value)
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)
+ if(!Array.isArray(rules)||!rules.length||rules.length>100)throw Error('Use 1–100 rules.')
+ rules.forEach((r,i)=>{
+ const fail=()=>{throw Error('Invalid rule '+(i+1)+'. Check keys, values and IDs.')}
+ if(!obj(r)||!obj(r.when)||Object.keys(r).some(k=>!['when','input','move','drive'].includes(k)))fail()
+ for(let [k,v] of Object.entries(r.when)){
+ if(k==='food'){if(!flavors.includes(v))fail()}
+ else if(!(isId(k)||['left','right','spikes'].includes(k))||!Number.isInteger(v)||v<0)fail()
+ }
+ if('drive' in r&&(!obj(r.drive)||Object.keys(r.drive).length>100||Object.entries(r.drive).some(([k,v])=>!isId(k)||!Number.isFinite(v)||v<1||v>500)))fail()
+ if('move' in r&&(!Array.isArray(r.move)||r.move.length!==2||r.move.some(v=>!Number.isFinite(v)||v<0||v>1)))fail()
+ if('input' in r&&!flavors.includes(r.input))fail()
+ })
+ return rules
+}
+function loop(on){
+ clearInterval(timer);looping=on;$('loop').textContent=on?'Stop loop':'Start loop'
+ if(on){timer=setInterval(()=>{if(!$('go').disabled)run()},2100);if(!$('go').disabled)run()}
+}
+function unplug(){
+ loop(false);epoch++;role=0;goal=null;program=[]
+ $('linkstate').textContent='Disconnected';$('wire').textContent='No link commands active.';$('packet').textContent=''
+ $('step').disabled=$('loop').disabled=$('disconnect').disabled=true
+}
+$('disconnect').onclick=$('role').onchange=$('code').oninput=unplug
+$('connect').onclick=()=>{
+ unplug()
+ try{
+ let r=$('role').selectedIndex+1
+ if(r>1)program=parseProgram()
+ role=r;seq=0;sample={left:0,right:0,spikes:0}
+ $('linkstate').textContent=['','Monitoring','Assisting','Leading'][role]
+ $('wire').textContent=role===1?'Listening. Run a trial or place food.':'Connected. Step once or start the loop.'
+ $('disconnect').disabled=false;$('step').disabled=$('loop').disabled=role===1
+ }catch(e){$('wire').textContent=e.message}
+}
+$('step').onclick=()=>{if(!$('go').disabled)run()}
+$('loop').onclick=()=>loop(!looping)
+$('upload').onchange=async e=>{
+ unplug();let f=e.target.files[0];if(!f)return
+ if(f.size>65536)return $('wire').textContent='Use a file up to 64 KB.'
+ $('code').value=await f.text();$('wire').textContent='Loaded. Select a mode and connect.'
+}
+$('savecode').onclick=()=>{$('savecode').href='data:application/json;charset=utf-8,'+encodeURIComponent($('code').value)}
+function command(d){
+ sent=epoch;let food=contact;contact='none'
+ if(role<2)return ''
+ let i=program.findIndex(r=>Object.entries(r.when).every(([k,v])=>k==='food'?food===v:(sample[k]||0)>=v))
+ let r=program[i]||{},ed=new Map(changes)
+ for(let [id,h] of Object.entries(r.drive||{})){
+ let old=ed.get(id);ed.set(id,[id,h,old?old[2]:1,old?old[3]:false])
+ }
+ d.edits=[...ed.values()]
+ if(role===3&&r.input)d.mode=[0,1,2,4][flavors.indexOf(r.input)]
+ let suffix=' · FlyLink '+(i<0?'pass':'#'+(i+1))
+ $('packet').textContent='Contact '+food+' · '+Object.entries(r.drive||{}).map(([k,v])=>k+' @ '+v+' Hz').join(', ')+(role===3&&r.move?' · Destination '+r.move:'')
+ pendingGoal=role===3&&r.move?{x:65+470*r.move[0],y:65+270*r.move[1]}:null
+ return suffix
+}
+let pendingGoal=null
+function receive(d){
+ if(!role||sent!==epoch)return
+ if(role===3)goal=pendingGoal
+ sample=Object.fromEntries(spikes);sample.left=d.mn[0];sample.right=d.mn[1];sample.spikes=d.events.length
+ $('wire').textContent='Trial '+(++seq)+' · '+sample.spikes+' spikes · MN9 L/R '+d.mn.join('/')
+}
+
 let feed=0
 const changes=new Map(),names=['Sugar','Bitter','MN9']
 let page=0,cells=[],spikes=new Map()
@@ -128,7 +229,7 @@ $('clear').onclick=()=>{changes.clear();$('mute').value='';listEdits();selectCel
 $('test').onclick=()=>{if(!$('go').disabled)run()}
 function response(d){
  spikes.clear();for(let [,id] of d.events)spikes.set(id,(spikes.get(id)||0)+1)
- cellInfo()
+ receive(d);cellInfo()
  $('result').textContent=$('readout').textContent=tag+' · '+fmt(d.events.length)+' spikes · MN9 '+d.mn.join('/')
  if(d.mn.some(Boolean))feed=1.6
 }
@@ -169,16 +270,18 @@ function frame(t){
  let dt=Math.min(.05,(t-lastTime)/1000);lastTime=t
  if(paused){$('motion').textContent='Paused';return}
  clock+=dt;feed=Math.max(0,feed-dt);stop=Math.max(0,stop-dt)
- let dest=target||{x:300+185*Math.cos(clock*.37),y:200+105*Math.sin(clock*.74)}
+ let dest=goal||target||{x:300+185*Math.cos(clock*.37),y:200+105*Math.sin(clock*.74)}
  let dx=dest.x-x,dy=dest.y-y,dist=Math.hypot(dx,dy),delta=Math.atan2(dy,dx)-a
- let turn=Math.atan2(Math.sin(delta),Math.cos(delta)),move=!stop&&!feed
+ let turn=Math.atan2(Math.sin(delta),Math.cos(delta)),move=!stop&&(!feed||!!goal)
  if(move)a+=Math.sign(turn)*Math.min(Math.abs(turn),dt*5)
  if(move&&Math.abs(turn)<.5&&dist>30){let step=dt*(target?110:68);x+=Math.cos(a)*step;y+=Math.sin(a)*step;phase+=step*.32}
- if(target&&dist<=31&&Math.abs(turn)<.45&&!$('go').disabled&&move){
- $('mode').selectedIndex=target.i;mode();target=null;stop=2;run()
+ if(goal&&dist<=31)goal=null
+ if(dest===target&&target&&dist<=31&&Math.abs(turn)<.45&&!$('go').disabled&&move){
+ $('mode').selectedIndex=target.i;mode();contact=flavors[target.i];target=null;stop=2;run()
  }
- $('motion').textContent=feed?'MN9 response':stop?'Sampling':target?'Approaching':'Exploring'
+ $('motion').textContent=feed?'MN9 response':stop?'Sampling':goal?'FlyLink':target?'Approaching':'Exploring'
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(bg,0,0);ctx.scale(2,2)
+ if(goal){ctx.strokeStyle='#92ffdf';ctx.lineWidth=2;ctx.beginPath();ctx.arc(goal.x,goal.y,10,0,7);ctx.stroke()}
  if(target)drop(ctx,target.x,target.y,19,['#ffc335','#cf8bff','#ff876a'][target.i])
  ctx.translate(x,y);ctx.rotate(a);ctx.scale(.195,.195)
  function draw(k,angle=0,X=0,Y=0){
