@@ -20,28 +20,48 @@ async function load(){
 }
 onmessage=async({data:d})=>{
  try{
+ if(d.browse){
+ let a=[],count=0,from=d.page*20
+ for(let i=0;i<n;i++){
+ let group=groups.findIndex(g=>g.includes(full?i:quick[0][i]))
+ if((d.group<0||group===d.group)&&ids[i].includes(d.q)){
+ if(count>=from&&a.length<20)a.push([ids[i],offset[i+1]-offset[i],group])
+ count++
+ }}
+ return postMessage({directory:a,count,page:d.page})
+ }
  if(d.load)return await load()
  const index=i=>full?i:quick[0].indexOf(i),target=ids.indexOf(d.id),mute=d.mute?ids.indexOf(d.mute):-1
  if((d.mode===3&&target<0)||(d.mute&&mute<0))throw Error('ID outside this network. Choose an ID from the list or load the full network.')
  let input=d.mode===3?[target]:d.mode===4?[]:(d.mode===2?groups[0].concat(groups[1]):groups[d.mode]).map(index)
+ const gain=new Float32Array(n).fill(1),blocked=new Uint8Array(n),drive=new Map()
+ if(mute>=0)blocked[mute]=1
+ for(let [id,hz,scale,off] of d.edits||[]){
+ let i=ids.indexOf(id)
+ if(i<0)throw Error('Unknown neuron '+id)
+ if(off)blocked[i]=1
+ gain[i]=scale
+ if(hz>0)drive.set(i,hz)
+ }
+ input=Array.from(new Set([...input,...drive.keys()]))
  const v=new Float32Array(n),g=new Float32Array(n),until=new Int32Array(n),counts=new Uint32Array(n),flag=new Uint8Array(n),active=[],queue=Array.from({length:18},()=>[]),bins=[],events=[]
- function touch(i){if(!flag[i]&&i!==mute){flag[i]=1;active.push(i)}}
+ function touch(i){if(!flag[i]&&!blocked[i]){flag[i]=1;active.push(i)}}
  let seed=42
  for(let t=0;t<1000;t++){
  let q=queue[t%18]
  for(let src of q)for(let j=offset[src];j<offset[src+1];j++){
  let x=edges[j],i=x&262143
- if(t>=until[i]&&i!==mute){touch(i);g[i]+=(x>>18)*.275}
+ if(t>=until[i]&&!blocked[i]){touch(i);g[i]+=(x>>18)*.275*gain[src]}
  }
  q.length=0
  for(let i of input){
  seed=(Math.imul(seed,1664525)+1013904223)>>>0
- if(seed/4294967296<d.hz/10000&&t>=until[i]){touch(i);v[i]+=68.75}
+ if(seed/4294967296<(drive.get(i)??d.hz)/10000&&t>=until[i]){touch(i);v[i]+=68.75}
  }
  if(t%10===0)bins.push(0)
  for(let i of active){
  v[i]+=.005*(g[i]-v[i]);g[i]*=.98
- if(v[i]>=7){v[i]=g[i]=0;until[i]=t+22;q.push(i);counts[i]++;bins[bins.length-1]++;events.push([t,ids[i]])}
+ if(v[i]>=7){v[i]=g[i]=0;until[i]=t+22;q.push(i);counts[i]++;bins[bins.length-1]++;if(events.length>=200000)throw Error("Too many spikes. Reduce stimulation.");events.push([t,ids[i]])}
  }
  }
  let top=active.filter(i=>counts[i]).sort((a,b)=>counts[b]-counts[a])
