@@ -1,0 +1,154 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>AlienX · NeuroMechFly</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1000px;padding:15px;background:#071816;color:#f2f6ee;font:15px/1.5 system-ui}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:5px 0 15px}a,b{color:#9cecca}a{text-decoration:none}small{font:11px monospace;letter-spacing:1px;text-transform:uppercase}h1{font-size:23px;margin:0;letter-spacing:-.7px}#stage{position:relative;background:#223b30;height:clamp(330px,49svh,580px);border-radius:19px;overflow:hidden;touch-action:none}canvas{display:block;width:100%}#stage small{position:absolute;left:15px;top:14px;padding:6px 10px;border-radius:6px;background:#08241dcc;pointer-events:none}#stage nav{position:absolute;bottom:12px;right:12px}button,select{cursor:pointer;background:#183730;color:inherit;border:1px solid #39584c;font:600 15px system-ui;min-height:44px;padding:10px 13px;border-radius:12px}button:disabled{opacity:.5}nav button{background:#0b2622de;min-width:44px}#feed{background:#bcf1a0;color:#16250f;flex:1}section{padding:14px 0;border-bottom:1px solid #25413c}strong{display:block;font-size:22px;font-weight:500}#trace{height:48px;margin:10px 0 2px}p,#info{color:#bbd3ca;font-size:14px}#info{margin:9px 0}summary{cursor:pointer;padding:15px 0}footer{margin-top:22px}#quiet{color:#bbf7dd}.row>*{min-width:0}
+</style>
+<header><div><small><b>AlienX / NeuroLab</b></small><h1>Fly in 3D</h1></div><a href="index.html">Brain lab ↗</a></header>
+<div id="stage"><small id="label">Loading 3D model…</small><nav><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="home">Reset view</button></nav></div>
+<section><div class=row><small id="network">FlyWire v783</small><small>100 ms trial</small></div>
+<canvas id="trace" width="720" height="96"></canvas>
+<div class=row><div>Spikes<strong id="spikes">0</strong></div><div>Active cells<strong id="active">0</strong></div><div>MN9 L / R<strong id="mn">0 / 0</strong></div></div></section>
+<section><div id="info" role=status>Starting MuJoCo. Drag to rotate the fly.</div>
+<div class=row><select id="taste" aria-label="Taste"><option>Sugar</option><option>Bitter</option><option>Mixed</option></select><button disabled id="feed">Run trial</button><button id="quiet">Quiet</button></div>
+<p>Quiet starts with zero input. The first trial loads about 104 MB. Tap Quiet to stop and clear activity.</p>
+</section>
+<details><summary>Model and controls</summary><p>Drag to rotate. Use + for a close-up of the mouth. Run a trial to stimulate taste neurons at 200 Hz. Each bar shows spikes in one millisecond. Left and right MN9 motor spikes drive a custom controller for the mouth and head. The movement is slowed for viewing. Each trial resets the network.</p>
+<p>NeuroMechFly, tethered at the thorax in MuJoCo, with 69 mesh parts and 126 rotational degrees of freedom. The leaf and droplet are visual guides. This experiment models feeding only. It has no walking, vision or smell loop and cannot measure feelings. This independent implementation uses a different joint configuration and controller from Eon’s demonstration.</p>
+<p><a href="https://github.com/NeLy-EPFL/flygym">FlyGym 2.1.1</a> · Body assets packaged with a tether and neutral pose. <a href="flygym-license.txt">Apache 2.0</a> · <a href="https://github.com/eonsystemspbc/fly-brain">FlyWire brain data</a> · <a href="https://eon.systems/updates/embodied-brain-emulation">Eon methods</a></p></details>
+<script>
+window.onerror=(m)=>document.getElementById('info').textContent='3D lab error · '+m
+window.onunhandledrejection=e=>document.getElementById('info').textContent='Could not load 3D lab · '+e.reason
+</script>
+<script type=module>
+const remote=false
+const $=id=>document.getElementById(id)
+$('label').textContent='Preparing NeuroMechFly…'
+import boot from 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@3.16.0/mujoco.js'
+import {unzipSync} from 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js'
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
+let mj=await boot(),vfs=new mj.MjVFS()
+let raw=await Promise.all(Array.from({length:6},async(_,i)=>(await fetch('body'+i+'.txt')).text()))
+let files=unzipSync(Uint8Array.from(atob(raw.join('')),c=>c.charCodeAt(0)))
+for(let [name,bytes] of Object.entries(files))if(name.endsWith('.stl'))vfs.addBuffer(name,bytes)
+let xml=new TextDecoder().decode(files['fly.xml'])
+const model=mj.MjModel.from_xml_string(xml,vfs),d=new mj.MjData(model)
+mj.mj_resetDataKeyframe(model,d,0);mj.mj_forward(model,d)
+vfs.delete?.()
+let scene=new T.Scene(),cam=new T.PerspectiveCamera(36,1,.03,80),r=new T.WebGLRenderer({antialias:true}),stage=$('stage')
+stage.prepend(r.domElement);r.setPixelRatio(Math.min(2,devicePixelRatio));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
+scene.background=new T.Color(0x304c38);scene.fog=new T.FogExp2(0x436344,.044)
+let lamp=new T.DirectionalLight(0xfff2db,3.3);lamp.position.set(3,-4,8);lamp.castShadow=true;lamp.shadow.mapSize.set(1024,1024);Object.assign(lamp.shadow.camera,{left:-4,right:4,top:4,bottom:-4});lamp.shadow.normalBias=.009;scene.add(lamp,new T.HemisphereLight(0xfff8e2,0xc8e3c5,1.65))
+let rim=new T.DirectionalLight(0xd9fff7,2.4);rim.position.set(-2,4,3);scene.add(rim)
+const vec=T.Vector3,mat=T.MeshStandardMaterial
+let names=[...new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('worldbody geom')].map(x=>x.getAttribute('name'))
+let parts=names.map((name,i)=>{
+ let k=model.geom_dataid[i],a=model.mesh_vertadr[k]*3,b=model.mesh_faceadr[k]*3,geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(model.mesh_vert.slice(a,a+model.mesh_vertnum[k]*3),3))
+ geo.setIndex(Array.from(model.mesh_face.slice(b,b+model.mesh_facenum[k]*3)));geo.computeVertexNormals()
+ let wing=name.includes('wing'),eye=name.includes('eye'),co=eye?0x920d09:wing?0xc7e6dc:name.includes('abdomen')?0xb87730:name.includes('tarsus')?0x4f2b18:0x794022
+ let material=new mat({color:co,roughness:eye?.29:.56,transparent:wing,opacity:wing?.35:1,side:T.DoubleSide,depthWrite:!wing})
+ if(eye||name.includes('abdomen')){
+ let pos=geo.attributes.position,colors=[]
+ for(let j=0;j<pos.count;j++){
+ let x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j)
+ let tone=eye?.86+.14*Math.sin(182*x)*Math.cos(172*y+91*z):.45+.55*(.5+.5*Math.sin(z*21+2*x))
+ colors.push(tone,tone,tone)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));material.vertexColors=true
+ }
+ let mesh=new T.Mesh(geo,material);mesh.castShadow=!wing;mesh.receiveShadow=true;scene.add(mesh)
+ if(wing)mesh.add(new T.LineSegments(new T.EdgesGeometry(geo,26),new T.LineBasicMaterial({color:0x725b38,transparent:true,opacity:.35})))
+ return mesh
+})
+let c=document.createElement('canvas');c.width=c.height=1536
+let ctx=c.getContext('2d'),grad=ctx.createLinearGradient(0,0,1536,1536);grad.addColorStop(0,'#112d21');grad.addColorStop(.48,'#568045');grad.addColorStop(1,'#243729');ctx.fillStyle=grad;ctx.fillRect(0,0,1536,1536)
+ctx.translate(768,860);ctx.rotate(.45)
+for(let s of [-1,1])for(let i=-1200;i<1200;i+=125){
+ ctx.strokeStyle='#c2db843b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(i,0);ctx.bezierCurveTo(i+220,s*100,i+300,s*430,i+430,s*900);ctx.stroke()
+ for(let j=0;j<25;j++){ctx.strokeStyle='#ceedad22';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(i+j*13,s*j*18);ctx.lineTo(i+j*13+100,s*(j*18+18));ctx.stroke()}
+}
+ctx.fillStyle='#8eaf63';ctx.fillRect(-1500,-6,3000,12);ctx.resetTransform()
+for(let i=0;i<150000;i++){ctx.fillStyle=i%2?'#ffffff12':'#00000016';ctx.fillRect(Math.random()*1536,Math.random()*1536,2,2)}
+let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.MirroredRepeatWrapping;tex.repeat.set(5,5)
+let leaf=new T.Mesh(new T.PlaneGeometry(70,70),new mat({map:tex,bumpMap:tex,bumpScale:.04}));leaf.position.z=1.12;leaf.receiveShadow=true;scene.add(leaf)
+let drop=new T.Mesh(new T.SphereGeometry(.37,48,24),new mat({color:0xe8b343,roughness:.16,transparent:true,opacity:.83}));drop.position.set(1.24,0,1.32);drop.castShadow=true;drop.visible=false;scene.add(drop)
+let az=-1.02,el=.44,dist=7.35,dirty=true
+cam.up.set(0,0,1)
+function render(){
+ let w=stage.clientWidth,h=stage.clientHeight;if(r.domElement.height!==Math.floor(h*r.getPixelRatio())||cam.aspect!==w/h||r.domElement.clientWidth!==w)r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
+ let center=new vec(dist<4?.79:-.15,0,2.12)
+ cam.position.copy(center).add(new vec(Math.cos(el)*Math.cos(az),Math.cos(el)*Math.sin(az),Math.sin(el)).multiplyScalar(dist));cam.lookAt(center)
+ let m=new T.Matrix4(),p=d.geom_xpos,x=d.geom_xmat
+ parts.forEach((o,i)=>{o.position.fromArray(p,i*3);let k=i*9;m.set(x[k],x[k+1],x[k+2],0,x[k+3],x[k+4],x[k+5],0,x[k+6],x[k+7],x[k+8],0,0,0,0,1);o.quaternion.setFromRotationMatrix(m)})
+ r.render(scene,cam);dirty=false
+}
+let ptr
+let view=r.domElement
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);ptr=e}
+view.onpointermove=e=>{if(ptr){az-=(e.clientX-ptr.clientX)*.012;el=Math.min(1.52,Math.max(.04,el+(e.clientY-ptr.clientY)*.009));ptr=e;dirty=true}}
+view.onlostpointercapture=view.onpointerup=()=>ptr=null
+$('plus').onclick=()=>{dist=Math.max(1.6,dist*.76);dirty=true}
+$('minus').onclick=()=>{dist=Math.min(12,dist/.76);dirty=true}
+$('home').onclick=()=>{az=-1.02;el=.44;dist=7.35;dirty=true}
+window.onresize=()=>{cam.aspect=0;dirty=true}
+let worker,loaded=false,playing=false,frame=0,pulses=[],power=0
+const trace=$('trace').getContext('2d')
+function plot(bins=[]){
+ trace.clearRect(0,0,720,96);trace.fillStyle='#99edbd'
+ bins.forEach((x,i)=>trace.fillRect(i*7.2,96,5,-92*x/Math.max(1,...bins)))
+ if(!bins.length)trace.fillRect(0,55,720,2)
+}
+function reset(){
+ mj.mj_resetDataKeyframe(model,d,0);mj.mj_forward(model,d);frame=power=0;playing=false;dirty=true
+}
+function tick(){
+ if(playing){
+ for(let i=0;i<25;i++){
+ let t=frame++
+ power=Math.min(1,power*.997+(pulses[t]||0)*.42)
+ let u=d.qfrc_applied;u[4]=-14*power;u[7]=12*power;u[1]=1.2*power
+ mj.mj_step(model,d)
+ }
+ dirty=true
+ if(frame>=2000){playing=false;$('label').textContent='Trial complete'}
+ }
+ if(dirty)render()
+ requestAnimationFrame(tick)
+}
+function quiet(){
+ if(!loaded)worker?.terminate()
+ reset();drop.visible=false;plot();$('spikes').textContent=$('active').textContent='0';$('mn').textContent='0 / 0'
+ $('label').textContent='Quiet · zero input';$('info').textContent='Drag to rotate. Choose a taste to start.';$('feed').disabled=false;$('taste').disabled=false
+}
+function start(){
+ let mode=$('taste').selectedIndex
+ reset();drop.visible=true;drop.material.color.setHex([0xf6b836,0xb682ff,0xe08e71][mode]);plot()
+ $('feed').disabled=$('taste').disabled=true;$('label').textContent='Running · '+$('taste').value
+ $('info').textContent=loaded?'Computing spikes…':'Downloading the full network…'
+ function run(){worker.postMessage({mode,hz:200})}
+ if(remote){
+ let abort=new AbortController()
+ worker={terminate:()=>abort.abort(),postMessage:()=>fetch('trial?mode='+mode,{signal:abort.signal}).then(r=>{if(!r.ok)throw Error('Server unavailable');return r.json()}).then(data=>{if(worker===current){loaded=true;$('network').textContent='138,639 · SERVER';current.onmessage({data})}}).catch(()=>{if(worker===current)fail('Server unavailable')})}
+ $('info').textContent='Computing on the server…'
+ }else if(!loaded)worker=new Worker('engine.js')
+ let current=worker
+ function fail(s){loaded=false;quiet();$('info').textContent=s+' · Tap Run trial to retry.'}
+ worker.onerror=()=>{if(worker===current)fail('Worker failed')}
+ worker.onmessage=({data:a})=>{
+ if(current!==worker)return
+ if(a.error)return fail(a.error)
+ if(a.msg)return $('info').textContent=a.msg
+ if(a.ready){if(a.n===237)return worker.postMessage({load:true})
+ loaded=true;$('network').textContent='138,639 neurons';return run()}
+ $('feed').disabled=$('taste').disabled=false
+ $('spikes').textContent=a.events.length.toLocaleString('en-US');$('active').textContent=a.total;$('mn').textContent=a.mn.join(' / ');plot(a.bins)
+ pulses=new Uint8Array(2000)
+ for(let [t,id] of a.events)if(id==='720575940660219265'||id==='720575940618238523')pulses[t]++
+ $('info').textContent=a.mn[0]+a.mn[1]?'MN9 fired. Watch the mouth extend in slow motion.':'MN9 stayed silent. No feeding command.'
+ $('label').textContent=$('taste').value+' · slow motion';playing=true
+ }
+ if(remote||loaded)run()
+}
+$('feed').onclick=start
+$('quiet').onclick=()=>{if($('feed').disabled){worker?.terminate();worker=null;loaded=false}quiet()}
+quiet();tick()
+</script></html>
